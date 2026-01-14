@@ -1,0 +1,16 @@
+{
+  "name": "Parent Configuration",
+  "version": "1.0.0",
+  "provider": "default",
+  "settings": {
+    "timeout": 3000,
+    "retries": 2,
+    "maxConnections": 10
+  },
+  "features": {
+    "caching": true,
+    "logging": true,
+    "metrics": false
+  },
+  "tags": ["base", "default"]
+}

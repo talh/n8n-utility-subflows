@@ -1,0 +1,821 @@
+{
+  "name": "CONFIG_LOADER",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "trigger-node",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Start Timer and Extract Input\nconst startTime = Date.now();\nconst input = $input.first().json;\n\n// Store start time for duration calculation\nreturn [{\n  json: {\n    ...input,\n    _startTime: startTime,\n    _version: '2.0.0'\n  }\n}];"
+      },
+      "id": "start-timer",
+      "name": "Start Timer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Input Validation\nconst input = $input.first().json;\nconst startTime = input._startTime;\nconst version = input._version;\n\n// Helper function to build error response\nfunction buildErrorResponse(errorCode, errorMessage, errorDetails) {\n  return {\n    success: false,\n    error: {\n      errorCode,\n      errorMessage,\n      errorDetails\n    },\n    metadata: {\n      executionId: $execution.id,\n      durationMs: Date.now() - startTime,\n      timestamp: new Date().toISOString(),\n      version\n    }\n  };\n}\n\n// Validate operation parameter\nconst validOperations = ['load_config', 'load_with_hierarchy', 'list_configs', 'get_metadata'];\nif (!input.operation) {\n  return [{\n    json: buildErrorResponse(\n      'MISSING_PARAMETER',\n      'Required parameter \"operation\" is missing',\n      {\n        parameter: 'operation',\n        validValues: validOperations\n      }\n    )\n  }];\n}\n\nif (!validOperations.includes(input.operation)) {\n  return [{\n    json: buildErrorResponse(\n      'MISSING_PARAMETER',\n      `Invalid operation \"${input.operation}\". Must be one of: ${validOperations.join(', ')}`,\n      {\n        parameter: 'operation',\n        providedValue: input.operation,\n        validValues: validOperations\n      }\n    )\n  }];\n}\n\n// Validate registry_sheet_id (required for all operations)\nif (!input.registry_sheet_id) {\n  return [{\n    json: buildErrorResponse(\n      'MISSING_PARAMETER',\n      'Required parameter \"registry_sheet_id\" is missing',\n      {\n        parameter: 'registry_sheet_id',\n        operation: input.operation\n      }\n    )\n  }];\n}\n\n// Validate config_key for operations that require it\nconst configKeyRequired = ['load_config', 'load_with_hierarchy', 'get_metadata'];\nif (configKeyRequired.includes(input.operation) && !input.config_key) {\n  return [{\n    json: buildErrorResponse(\n      'MISSING_PARAMETER',\n      `Required parameter \"config_key\" is missing for operation \"${input.operation}\"`,\n      {\n        parameter: 'config_key',\n        operation: input.operation\n      }\n    )\n  }];\n}\n\n// Set defaults\nconst processedInput = {\n  ...input,\n  registry_sheet_name: input.registry_sheet_name || 'Config_Registry',\n  parse_content: input.parse_content !== false,\n  max_depth: input.max_depth || 10,\n  filter_tags: input.filter_tags || [],\n  filter_active_only: input.filter_active_only !== false,\n  filter_file_type: input.filter_file_type || null,\n  _startTime: startTime,\n  _version: version,\n  _isValid: true\n};\n\nreturn [{ json: processedInput }];"
+      },
+      "id": "validate-input",
+      "name": "Validate Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "check-valid",
+              "leftValue": "={{ $json._isValid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-validation",
+      "name": "Is Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.operation }}",
+                    "rightValue": "load_config",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "load_config"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.operation }}",
+                    "rightValue": "load_with_hierarchy",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "load_with_hierarchy"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.operation }}",
+                    "rightValue": "list_configs",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "list_configs"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.operation }}",
+                    "rightValue": "get_metadata",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "get_metadata"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "none"
+        }
+      },
+      "id": "operation-router",
+      "name": "Operation Router",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [880, 300]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.registry_sheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.registry_sheet_name }}"
+        },
+        "options": {
+          "outputFormatting": {
+            "values": {
+              "general": "FORMATTED_VALUE"
+            }
+          }
+        }
+      },
+      "id": "load-registry-config",
+      "name": "Load Registry (Config)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1100, 100],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "google-sheets-oauth",
+          "name": "Google Sheets OAuth"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.registry_sheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.registry_sheet_name }}"
+        },
+        "options": {
+          "outputFormatting": {
+            "values": {
+              "general": "FORMATTED_VALUE"
+            }
+          }
+        }
+      },
+      "id": "load-registry-hierarchy",
+      "name": "Load Registry (Hierarchy)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1100, 300],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "google-sheets-oauth",
+          "name": "Google Sheets OAuth"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.registry_sheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.registry_sheet_name }}"
+        },
+        "options": {
+          "outputFormatting": {
+            "values": {
+              "general": "FORMATTED_VALUE"
+            }
+          }
+        }
+      },
+      "id": "load-registry-list",
+      "name": "Load Registry (List)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1100, 500],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "google-sheets-oauth",
+          "name": "Google Sheets OAuth"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.registry_sheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.registry_sheet_name }}"
+        },
+        "options": {
+          "outputFormatting": {
+            "values": {
+              "general": "FORMATTED_VALUE"
+            }
+          }
+        }
+      },
+      "id": "load-registry-metadata",
+      "name": "Load Registry (Metadata)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1100, 700],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "google-sheets-oauth",
+          "name": "Google Sheets OAuth"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Handle Registry Load Error for load_config operation\nconst items = $input.all();\nconst inputData = items[0]?.json?.registry_sheet_id ? items[0].json : $('Operation Router').first().json;\nconst startTime = inputData._startTime;\nconst version = inputData._version;\n\n// Check if this is an error from Google Sheets\nif (items[0]?.json?.error || items.length === 0) {\n  const errorMsg = items[0]?.json?.error?.message || 'Failed to access registry sheet';\n  \n  let errorCode = 'REGISTRY_NOT_FOUND';\n  if (errorMsg.includes('permission') || errorMsg.includes('403')) {\n    errorCode = 'PERMISSION_DENIED';\n  }\n  \n  return [{\n    json: {\n      success: false,\n      error: {\n        errorCode,\n        errorMessage: `Cannot access registry sheet: ${errorMsg}`,\n        errorDetails: {\n          registry_sheet_id: inputData.registry_sheet_id,\n          registry_sheet_name: inputData.registry_sheet_name\n        }\n      },\n      metadata: {\n        executionId: $execution.id,\n        durationMs: Date.now() - startTime,\n        timestamp: new Date().toISOString(),\n        version\n      }\n    }\n  }];\n}\n\n// Get registry rows\nconst registryRows = items.map(item => item.json);\n\n// Validate schema - check required columns\nconst requiredColumns = ['config_key', 'file_location', 'file_type'];\nconst firstRow = registryRows[0] || {};\nconst missingColumns = requiredColumns.filter(col => !(col in firstRow));\n\nif (missingColumns.length > 0) {\n  return [{\n    json: {\n      success: false,\n      error: {\n        errorCode: 'REGISTRY_INVALID_SCHEMA',\n        errorMessage: `Registry sheet missing required columns: ${missingColumns.join(', ')}`,\n        errorDetails: {\n          missingColumns,\n          requiredColumns,\n          foundColumns: Object.keys(firstRow)\n        }\n      },\n      metadata: {\n        executionId: $execution.id,\n        durationMs: Date.now() - startTime,\n        timestamp: new Date().toISOString(),\n        version\n      }\n    }\n  }];\n}\n\n// Find the requested config\nconst configKey = inputData.config_key;\nconst configRow = registryRows.find(row => row.config_key === configKey);\n\nif (!configRow) {\n  return [{\n    json: {\n      success: false,\n      error: {\n        errorCode: 'CONFIG_KEY_NOT_FOUND',\n        errorMessage: `Configuration key \"${configKey}\" not found in registry`,\n        errorDetails: {\n          config_key: configKey,\n          registry_sheet_id: inputData.registry_sheet_id,\n          total_configs: registryRows.length,\n          available_keys: registryRows.map(r => r.config_key).slice(0, 10),\n          suggestion: 'Use list_configs operation to see all available configurations'\n        }\n      },\n      metadata: {\n        executionId: $execution.id,\n        durationMs: Date.now() - startTime,\n        timestamp: new Date().toISOString(),\n        version\n      }\n    }\n  }];\n}\n\n// Check if config is active\nconst isActive = configRow.is_active === undefined || \n                 configRow.is_active === '' || \n                 configRow.is_active === true || \n                 configRow.is_active === 'TRUE' ||\n                 configRow.is_active === 'true';\n\nif (!isActive) {\n  return [{\n    json: {\n      success: false,\n      error: {\n        errorCode: 'CONFIG_INACTIVE',\n        errorMessage: `Configuration \"${configKey}\" is marked as inactive`,\n        errorDetails: {\n          config_key: configKey,\n          is_active: configRow.is_active,\n          suggestion: 'Set is_active to TRUE in registry or use a different configuration'\n        }\n      },\n      metadata: {\n        executionId: $execution.id,\n        durationMs: Date.now() - startTime,\n        timestamp: new Date().toISOString(),\n        version\n      }\n    }\n  }];\n}\n\n// Pass through to next node with config info\nreturn [{\n  json: {\n    ...inputData,\n    _configRow: configRow,\n    _registryRows: registryRows,\n    _fileId: configRow.file_location,\n    _fileType: configRow.file_type\n  }\n}];"
+      },
+      "id": "process-registry-config",
+      "name": "Process Registry (Config)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1320, 100]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Handle Registry Load for load_with_hierarchy operation\nconst items = $input.all();\nconst inputData = items[0]?.json?.registry_sheet_id ? items[0].json : $('Operation Router').first().json;\nconst startTime = inputData._startTime;\nconst version = inputData._version;\n\n// Check if this is an error from Google Sheets\nif (items[0]?.json?.error || items.length === 0) {\n  const errorMsg = items[0]?.json?.error?.message || 'Failed to access registry sheet';\n  \n  let errorCode = 'REGISTRY_NOT_FOUND';\n  if (errorMsg.includes('permission') || errorMsg.includes('403')) {\n    errorCode = 'PERMISSION_DENIED';\n  }\n  \n  return [{\n    json: {\n      success: false,\n      error: {\n        errorCode,\n        errorMessage: `Cannot access registry sheet: ${errorMsg}`,\n        errorDetails: {\n          registry_sheet_id: inputData.registry_sheet_id,\n          registry_sheet_name: inputData.registry_sheet_name\n        }\n      },\n      metadata: {\n        executionId: $execution.id,\n        durationMs: Date.now() - startTime,\n        timestamp: new Date().toISOString(),\n        version\n      }\n    }\n  }];\n}\n\n// Get registry rows\nconst registryRows = items.map(item => item.json);\n\n// Validate schema\nconst requiredColumns = ['config_key', 'file_location', 'file_type'];\nconst firstRow = registryRows[0] || {};\nconst missingColumns = requiredColumns.filter(col => !(col in firstRow));\n\nif (missingColumns.length > 0) {\n  return [{\n    json: {\n      success: false,\n      error: {\n        errorCode: 'REGISTRY_INVALID_SCHEMA',\n        errorMessage: `Registry sheet missing required columns: ${missingColumns.join(', ')}`,\n        errorDetails: {\n          missingColumns,\n          requiredColumns,\n          foundColumns: Object.keys(firstRow)\n        }\n      },\n      metadata: {\n        executionId: $execution.id,\n        durationMs: Date.now() - startTime,\n        timestamp: new Date().toISOString(),\n        version\n      }\n    }\n  }];\n}\n\n// Build registry map for quick lookup\nconst registryMap = {};\nfor (const row of registryRows) {\n  if (row.config_key) {\n    registryMap[row.config_key] = row;\n  }\n}\n\n// Check for circular dependencies\nfunction detectCircularDependency(startKey) {\n  const visited = new Set();\n  const path = [];\n  let current = startKey;\n  \n  while (current) {\n    if (visited.has(current)) {\n      path.push(current);\n      return path;\n    }\n    visited.add(current);\n    path.push(current);\n    current = registryMap[current]?.parent_config_key;\n  }\n  return null;\n}\n\n// Check requested config exists\nconst configKey = inputData.config_key;\nif (!registryMap[configKey]) {\n  return [{\n    json: {\n      success: false,\n      error: {\n        errorCode: 'CONFIG_KEY_NOT_FOUND',\n        errorMessage: `Configuration key \"${configKey}\" not found in registry`,\n        errorDetails: {\n          config_key: configKey,\n          registry_sheet_id: inputData.registry_sheet_id,\n          total_configs: registryRows.length,\n          suggestion: 'Use list_configs operation to see all available configurations'\n        }\n      },\n      metadata: {\n        executionId: $execution.id,\n        durationMs: Date.now() - startTime,\n        timestamp: new Date().toISOString(),\n        version\n      }\n    }\n  }];\n}\n\n// Check if requested config is active\nconst configRow = registryMap[configKey];\nconst isActive = configRow.is_active === undefined || \n                 configRow.is_active === '' || \n                 configRow.is_active === true || \n                 configRow.is_active === 'TRUE' ||\n                 configRow.is_active === 'true';\n\nif (!isActive) {\n  return [{\n    json: {\n      success: false,\n      error: {\n        errorCode: 'CONFIG_INACTIVE',\n        errorMessage: `Configuration \"${configKey}\" is marked as inactive`,\n        errorDetails: {\n          config_key: configKey,\n          is_active: configRow.is_active\n        }\n      },\n      metadata: {\n        executionId: $execution.id,\n        durationMs: Date.now() - startTime,\n        timestamp: new Date().toISOString(),\n        version\n      }\n    }\n  }];\n}\n\n// Check for circular dependencies\nconst circularPath = detectCircularDependency(configKey);\nif (circularPath && circularPath[0] === circularPath[circularPath.length - 1]) {\n  return [{\n    json: {\n      success: false,\n      error: {\n        errorCode: 'CIRCULAR_DEPENDENCY',\n        errorMessage: `Circular dependency detected in configuration hierarchy`,\n        errorDetails: {\n          config_key: configKey,\n          circular_path: circularPath.join(' -> ')\n        }\n      },\n      metadata: {\n        executionId: $execution.id,\n        durationMs: Date.now() - startTime,\n        timestamp: new Date().toISOString(),\n        version\n      }\n    }\n  }];\n}\n\n// Build hierarchy chain from child to root\nconst maxDepth = inputData.max_depth || 10;\nconst hierarchyChain = [];\nlet current = configKey;\nlet depth = 0;\n\nwhile (current && depth < maxDepth) {\n  const row = registryMap[current];\n  if (!row) {\n    return [{\n      json: {\n        success: false,\n        error: {\n          errorCode: 'PARENT_NOT_FOUND',\n          errorMessage: `Parent configuration \"${current}\" not found in registry`,\n          errorDetails: {\n            missing_parent: current,\n            config_key: configKey,\n            chain_so_far: hierarchyChain.map(h => h.config_key)\n          }\n        },\n        metadata: {\n          executionId: $execution.id,\n          durationMs: Date.now() - startTime,\n          timestamp: new Date().toISOString(),\n          version\n        }\n      }\n    }];\n  }\n  \n  hierarchyChain.unshift({\n    config_key: current,\n    file_id: row.file_location,\n    file_type: row.file_type,\n    merge_strategy: row.merge_strategy || null,\n    description: row.description || ''\n  });\n  \n  current = row.parent_config_key;\n  depth++;\n}\n\nif (depth >= maxDepth && current) {\n  return [{\n    json: {\n      success: false,\n      error: {\n        errorCode: 'MAX_DEPTH_EXCEEDED',\n        errorMessage: `Hierarchy depth exceeded maximum of ${maxDepth}`,\n        errorDetails: {\n          config_key: configKey,\n          max_depth: maxDepth,\n          chain_depth: depth,\n          suggestion: 'Increase max_depth parameter or reduce hierarchy depth'\n        }\n      },\n      metadata: {\n        executionId: $execution.id,\n        durationMs: Date.now() - startTime,\n        timestamp: new Date().toISOString(),\n        version\n      }\n    }\n  }];\n}\n\n// Pass through hierarchy chain info\nreturn [{\n  json: {\n    ...inputData,\n    _registryMap: registryMap,\n    _hierarchyChain: hierarchyChain,\n    _hierarchyDepth: hierarchyChain.length\n  }\n}];"
+      },
+      "id": "process-registry-hierarchy",
+      "name": "Process Registry (Hierarchy)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1320, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Handle Registry Load for list_configs operation\nconst items = $input.all();\nconst inputData = items[0]?.json?.registry_sheet_id ? items[0].json : $('Operation Router').first().json;\nconst startTime = inputData._startTime;\nconst version = inputData._version;\n\n// Check if this is an error from Google Sheets\nif (items[0]?.json?.error || items.length === 0) {\n  const errorMsg = items[0]?.json?.error?.message || 'Failed to access registry sheet';\n  \n  let errorCode = 'REGISTRY_NOT_FOUND';\n  if (errorMsg.includes('permission') || errorMsg.includes('403')) {\n    errorCode = 'PERMISSION_DENIED';\n  }\n  \n  return [{\n    json: {\n      success: false,\n      error: {\n        errorCode,\n        errorMessage: `Cannot access registry sheet: ${errorMsg}`,\n        errorDetails: {\n          registry_sheet_id: inputData.registry_sheet_id,\n          registry_sheet_name: inputData.registry_sheet_name\n        }\n      },\n      metadata: {\n        executionId: $execution.id,\n        durationMs: Date.now() - startTime,\n        timestamp: new Date().toISOString(),\n        version\n      }\n    }\n  }];\n}\n\n// Get registry rows\nconst registryRows = items.map(item => item.json);\n\n// Validate schema\nconst requiredColumns = ['config_key', 'file_location', 'file_type'];\nconst firstRow = registryRows[0] || {};\nconst missingColumns = requiredColumns.filter(col => !(col in firstRow));\n\nif (missingColumns.length > 0) {\n  return [{\n    json: {\n      success: false,\n      error: {\n        errorCode: 'REGISTRY_INVALID_SCHEMA',\n        errorMessage: `Registry sheet missing required columns: ${missingColumns.join(', ')}`,\n        errorDetails: {\n          missingColumns,\n          requiredColumns,\n          foundColumns: Object.keys(firstRow)\n        }\n      },\n      metadata: {\n        executionId: $execution.id,\n        durationMs: Date.now() - startTime,\n        timestamp: new Date().toISOString(),\n        version\n      }\n    }\n  }];\n}\n\n// Apply filters\nconst filterTags = inputData.filter_tags || [];\nconst filterActiveOnly = inputData.filter_active_only !== false;\nconst filterFileType = inputData.filter_file_type;\n\nlet filteredConfigs = registryRows;\nconst totalCount = filteredConfigs.length;\n\n// Filter by active status\nif (filterActiveOnly) {\n  filteredConfigs = filteredConfigs.filter(row => {\n    const isActive = row.is_active === undefined || \n                     row.is_active === '' || \n                     row.is_active === true || \n                     row.is_active === 'TRUE' ||\n                     row.is_active === 'true';\n    return isActive;\n  });\n}\n\n// Filter by tags (if any tag matches)\nif (filterTags.length > 0) {\n  filteredConfigs = filteredConfigs.filter(row => {\n    const rowTags = (row.tags || '').split(',').map(t => t.trim().toLowerCase());\n    return filterTags.some(tag => rowTags.includes(tag.toLowerCase()));\n  });\n}\n\n// Filter by file type\nif (filterFileType) {\n  filteredConfigs = filteredConfigs.filter(row => \n    row.file_type?.toLowerCase() === filterFileType.toLowerCase()\n  );\n}\n\n// Build response configs\nconst configs = filteredConfigs.map(row => ({\n  config_key: row.config_key,\n  description: row.description || '',\n  file_type: row.file_type,\n  has_parent: !!row.parent_config_key,\n  parent_config_key: row.parent_config_key || null,\n  tags: row.tags ? row.tags.split(',').map(t => t.trim()) : [],\n  is_active: row.is_active === undefined || row.is_active === '' || \n             row.is_active === true || row.is_active === 'TRUE' || row.is_active === 'true'\n}));\n\nreturn [{\n  json: {\n    success: true,\n    data: {\n      total_count: totalCount,\n      filtered_count: configs.length,\n      configs\n    },\n    metadata: {\n      executionId: $execution.id,\n      durationMs: Date.now() - startTime,\n      timestamp: new Date().toISOString(),\n      version,\n      filters_applied: {\n        tags: filterTags,\n        active_only: filterActiveOnly,\n        file_type: filterFileType\n      }\n    }\n  }\n}];"
+      },
+      "id": "process-registry-list",
+      "name": "Process Registry (List)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1320, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Handle Registry Load for get_metadata operation\nconst items = $input.all();\nconst inputData = items[0]?.json?.registry_sheet_id ? items[0].json : $('Operation Router').first().json;\nconst startTime = inputData._startTime;\nconst version = inputData._version;\n\n// Check if this is an error from Google Sheets\nif (items[0]?.json?.error || items.length === 0) {\n  const errorMsg = items[0]?.json?.error?.message || 'Failed to access registry sheet';\n  \n  let errorCode = 'REGISTRY_NOT_FOUND';\n  if (errorMsg.includes('permission') || errorMsg.includes('403')) {\n    errorCode = 'PERMISSION_DENIED';\n  }\n  \n  return [{\n    json: {\n      success: false,\n      error: {\n        errorCode,\n        errorMessage: `Cannot access registry sheet: ${errorMsg}`,\n        errorDetails: {\n          registry_sheet_id: inputData.registry_sheet_id,\n          registry_sheet_name: inputData.registry_sheet_name\n        }\n      },\n      metadata: {\n        executionId: $execution.id,\n        durationMs: Date.now() - startTime,\n        timestamp: new Date().toISOString(),\n        version\n      }\n    }\n  }];\n}\n\n// Get registry rows\nconst registryRows = items.map(item => item.json);\n\n// Validate schema\nconst requiredColumns = ['config_key', 'file_location', 'file_type'];\nconst firstRow = registryRows[0] || {};\nconst missingColumns = requiredColumns.filter(col => !(col in firstRow));\n\nif (missingColumns.length > 0) {\n  return [{\n    json: {\n      success: false,\n      error: {\n        errorCode: 'REGISTRY_INVALID_SCHEMA',\n        errorMessage: `Registry sheet missing required columns: ${missingColumns.join(', ')}`,\n        errorDetails: {\n          missingColumns,\n          requiredColumns,\n          foundColumns: Object.keys(firstRow)\n        }\n      },\n      metadata: {\n        executionId: $execution.id,\n        durationMs: Date.now() - startTime,\n        timestamp: new Date().toISOString(),\n        version\n      }\n    }\n  }];\n}\n\n// Find the requested config\nconst configKey = inputData.config_key;\nconst configRow = registryRows.find(row => row.config_key === configKey);\n\nif (!configRow) {\n  return [{\n    json: {\n      success: false,\n      error: {\n        errorCode: 'CONFIG_KEY_NOT_FOUND',\n        errorMessage: `Configuration key \"${configKey}\" not found in registry`,\n        errorDetails: {\n          config_key: configKey,\n          registry_sheet_id: inputData.registry_sheet_id,\n          total_configs: registryRows.length,\n          suggestion: 'Use list_configs operation to see all available configurations'\n        }\n      },\n      metadata: {\n        executionId: $execution.id,\n        durationMs: Date.now() - startTime,\n        timestamp: new Date().toISOString(),\n        version\n      }\n    }\n  }];\n}\n\n// Build metadata response (no file loading)\nreturn [{\n  json: {\n    success: true,\n    data: {\n      config_key: configRow.config_key,\n      description: configRow.description || '',\n      file_location: configRow.file_location,\n      file_type: configRow.file_type,\n      parent_config_key: configRow.parent_config_key || null,\n      merge_strategy: configRow.merge_strategy || null,\n      is_active: configRow.is_active === undefined || configRow.is_active === '' || \n                 configRow.is_active === true || configRow.is_active === 'TRUE' || \n                 configRow.is_active === 'true',\n      tags: configRow.tags ? configRow.tags.split(',').map(t => t.trim()) : [],\n      created_date: configRow.created_date || null,\n      updated_date: configRow.updated_date || null,\n      notes: configRow.notes || null\n    },\n    metadata: {\n      executionId: $execution.id,\n      durationMs: Date.now() - startTime,\n      timestamp: new Date().toISOString(),\n      version\n    }\n  }\n}];"
+      },
+      "id": "process-registry-metadata",
+      "name": "Process Registry (Metadata)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1320, 700]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "check-config-success",
+              "leftValue": "={{ $json.success }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-config-error",
+      "name": "Has Error? (Config)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1540, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "check-hierarchy-success",
+              "leftValue": "={{ $json.success }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-hierarchy-error",
+      "name": "Has Error? (Hierarchy)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1540, 300]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json._fileId }}"
+        },
+        "options": {}
+      },
+      "id": "load-file-config",
+      "name": "Load File (Config)",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [1760, 60],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "google-drive-oauth",
+          "name": "Google Drive OAuth"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Load all files in hierarchy chain\nconst inputData = $input.first().json;\nconst hierarchyChain = inputData._hierarchyChain;\nconst startTime = inputData._startTime;\nconst version = inputData._version;\n\n// We need to output items that will be processed by the loop\n// Each item represents a file to load\nconst itemsToLoad = hierarchyChain.map((item, index) => ({\n  json: {\n    ...inputData,\n    _currentIndex: index,\n    _currentFileId: item.file_id,\n    _currentFileType: item.file_type,\n    _currentConfigKey: item.config_key,\n    _currentMergeStrategy: item.merge_strategy\n  }\n}));\n\nreturn itemsToLoad;"
+      },
+      "id": "prepare-hierarchy-load",
+      "name": "Prepare Hierarchy Load",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1760, 260]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json._currentFileId }}"
+        },
+        "options": {}
+      },
+      "id": "load-file-hierarchy",
+      "name": "Load File (Hierarchy)",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [1980, 260],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "google-drive-oauth",
+          "name": "Google Drive OAuth"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse file content for single config load\nconst items = $input.all();\nconst inputData = $('Has Error? (Config)').first().json;\nconst startTime = inputData._startTime;\nconst version = inputData._version;\nconst configRow = inputData._configRow;\n\n// Check for Drive error\nif (items[0]?.json?.error || !items[0]?.binary?.data) {\n  const errorMsg = items[0]?.json?.error?.message || 'Failed to read file from Google Drive';\n  \n  let errorCode = 'FILE_NOT_FOUND';\n  if (errorMsg.includes('404')) {\n    errorCode = 'FILE_NOT_FOUND';\n  } else if (errorMsg.includes('403') || errorMsg.includes('permission')) {\n    errorCode = 'PERMISSION_DENIED';\n  } else {\n    errorCode = 'FILE_READ_ERROR';\n  }\n  \n  return [{\n    json: {\n      success: false,\n      error: {\n        errorCode,\n        errorMessage: `Cannot read configuration file: ${errorMsg}`,\n        errorDetails: {\n          config_key: inputData.config_key,\n          file_id: inputData._fileId,\n          file_type: inputData._fileType\n        }\n      },\n      metadata: {\n        executionId: $execution.id,\n        durationMs: Date.now() - startTime,\n        timestamp: new Date().toISOString(),\n        version\n      }\n    }\n  }];\n}\n\n// Get file content from binary\nlet fileContent;\ntry {\n  const binaryData = items[0].binary.data;\n  fileContent = Buffer.from(binaryData.data, 'base64').toString('utf-8');\n} catch (e) {\n  return [{\n    json: {\n      success: false,\n      error: {\n        errorCode: 'FILE_READ_ERROR',\n        errorMessage: `Failed to read file content: ${e.message}`,\n        errorDetails: {\n          config_key: inputData.config_key,\n          file_id: inputData._fileId\n        }\n      },\n      metadata: {\n        executionId: $execution.id,\n        durationMs: Date.now() - startTime,\n        timestamp: new Date().toISOString(),\n        version\n      }\n    }\n  }];\n}\n\n// Parse content based on file type and parse_content flag\nlet content;\nlet isParsed = false;\nconst fileType = inputData._fileType?.toLowerCase();\n\nif (inputData.parse_content && (fileType === 'json' || fileType === 'yaml')) {\n  try {\n    if (fileType === 'json') {\n      content = JSON.parse(fileContent);\n      isParsed = true;\n    } else if (fileType === 'yaml') {\n      // Basic YAML parsing (n8n doesn't have yaml library, so we handle simple cases)\n      // For complex YAML, recommend using JSON\n      content = fileContent;\n      isParsed = false;\n    }\n  } catch (e) {\n    return [{\n      json: {\n        success: false,\n        error: {\n          errorCode: 'PARSE_ERROR',\n          errorMessage: `Failed to parse ${fileType.toUpperCase()} content: ${e.message}`,\n          errorDetails: {\n            config_key: inputData.config_key,\n            file_type: fileType,\n            parse_error: e.message,\n            content_preview: fileContent.substring(0, 200)\n          }\n        },\n        metadata: {\n          executionId: $execution.id,\n          durationMs: Date.now() - startTime,\n          timestamp: new Date().toISOString(),\n          version\n        }\n      }\n    }];\n  }\n} else {\n  content = fileContent;\n  isParsed = false;\n}\n\n// Build success response\nreturn [{\n  json: {\n    success: true,\n    data: {\n      config_key: inputData.config_key,\n      content,\n      content_type: fileType,\n      is_parsed: isParsed\n    },\n    metadata: {\n      executionId: $execution.id,\n      durationMs: Date.now() - startTime,\n      timestamp: new Date().toISOString(),\n      version,\n      registry: {\n        sheet_id: inputData.registry_sheet_id,\n        sheet_name: inputData.registry_sheet_name,\n        config_description: configRow.description || ''\n      },\n      source: {\n        file_id: inputData._fileId,\n        file_type: fileType\n      }\n    }\n  }\n}];"
+      },
+      "id": "parse-content-config",
+      "name": "Parse Content (Config)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1980, 60]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse and merge hierarchy files\nconst items = $input.all();\nconst firstInputData = items[0]?.json || {};\nconst startTime = firstInputData._startTime;\nconst version = firstInputData._version;\nconst hierarchyChain = firstInputData._hierarchyChain;\n\n// Helper function to build error response\nfunction buildError(errorCode, errorMessage, errorDetails) {\n  return {\n    success: false,\n    error: { errorCode, errorMessage, errorDetails },\n    metadata: {\n      executionId: $execution.id,\n      durationMs: Date.now() - startTime,\n      timestamp: new Date().toISOString(),\n      version\n    }\n  };\n}\n\n// Merge strategy implementations\nfunction mergeDeep(target, source) {\n  const output = { ...target };\n  for (const key in source) {\n    if (source[key] !== null && typeof source[key] === 'object' && !Array.isArray(source[key])) {\n      if (target[key] !== null && typeof target[key] === 'object' && !Array.isArray(target[key])) {\n        output[key] = mergeDeep(target[key], source[key]);\n      } else {\n        output[key] = source[key];\n      }\n    } else {\n      output[key] = source[key];\n    }\n  }\n  return output;\n}\n\nfunction mergeArrays(target, source) {\n  const output = { ...target };\n  for (const key in source) {\n    if (Array.isArray(source[key]) && Array.isArray(target[key])) {\n      const combined = [...target[key], ...source[key]];\n      // Deduplicate primitives only\n      const primitives = combined.filter(x => typeof x !== 'object');\n      const objects = combined.filter(x => typeof x === 'object');\n      output[key] = [...new Set(primitives), ...objects];\n    } else {\n      output[key] = source[key];\n    }\n  }\n  return output;\n}\n\nfunction mergeShallow(target, source) {\n  return { ...target, ...source };\n}\n\nfunction applyMergeStrategy(parent, child, strategy, fileType) {\n  // Determine default strategy if not specified\n  if (!strategy) {\n    if (fileType === 'json' || fileType === 'yaml') {\n      strategy = 'merge_deep';\n    } else {\n      strategy = 'concat';\n    }\n  }\n  \n  switch (strategy) {\n    case 'override':\n      return child;\n      \n    case 'merge_deep':\n      if (typeof parent !== 'object' || typeof child !== 'object') {\n        return child;\n      }\n      return mergeDeep(parent, child);\n      \n    case 'merge_arrays':\n      if (typeof parent !== 'object' || typeof child !== 'object') {\n        return child;\n      }\n      return mergeArrays(parent, child);\n      \n    case 'concat':\n      if (typeof parent === 'string' && typeof child === 'string') {\n        return parent + child;\n      }\n      if (Array.isArray(parent) && Array.isArray(child)) {\n        return [...parent, ...child];\n      }\n      throw new Error('concat requires matching types (string or array)');\n      \n    case 'merge_shallow':\n      if (typeof parent !== 'object' || typeof child !== 'object') {\n        return child;\n      }\n      return mergeShallow(parent, child);\n      \n    default:\n      throw new Error(`Unknown merge strategy: ${strategy}`);\n  }\n}\n\n// Process each loaded file and merge\nconst loadedContents = [];\nconst hierarchyInfo = [];\n\nfor (let i = 0; i < items.length; i++) {\n  const item = items[i];\n  const chainItem = hierarchyChain[i];\n  \n  // Check for load error\n  if (item.json?.error || !item.binary?.data) {\n    const errorMsg = item.json?.error?.message || 'Failed to read file';\n    return [{ json: buildError(\n      'FILE_NOT_FOUND',\n      `Failed to load configuration \"${chainItem.config_key}\": ${errorMsg}`,\n      {\n        config_key: chainItem.config_key,\n        file_id: chainItem.file_id,\n        hierarchy_position: i\n      }\n    )}];\n  }\n  \n  // Parse file content\n  let fileContent;\n  try {\n    const binaryData = item.binary.data;\n    fileContent = Buffer.from(binaryData.data, 'base64').toString('utf-8');\n  } catch (e) {\n    return [{ json: buildError(\n      'FILE_READ_ERROR',\n      `Failed to read file content for \"${chainItem.config_key}\": ${e.message}`,\n      { config_key: chainItem.config_key, file_id: chainItem.file_id }\n    )}];\n  }\n  \n  // Parse JSON if applicable\n  let parsedContent;\n  const fileType = chainItem.file_type?.toLowerCase();\n  \n  if (fileType === 'json') {\n    try {\n      parsedContent = JSON.parse(fileContent);\n    } catch (e) {\n      return [{ json: buildError(\n        'PARSE_ERROR',\n        `Failed to parse JSON for \"${chainItem.config_key}\": ${e.message}`,\n        {\n          config_key: chainItem.config_key,\n          parse_error: e.message,\n          content_preview: fileContent.substring(0, 200)\n        }\n      )}];\n    }\n  } else {\n    parsedContent = fileContent;\n  }\n  \n  loadedContents.push({\n    content: parsedContent,\n    fileType,\n    mergeStrategy: chainItem.merge_strategy,\n    configKey: chainItem.config_key\n  });\n  \n  hierarchyInfo.push({\n    config_key: chainItem.config_key,\n    merge_strategy: chainItem.merge_strategy,\n    applied: true\n  });\n}\n\n// Apply merge strategies from root to leaf\nlet mergedContent = loadedContents[0].content;\n\nfor (let i = 1; i < loadedContents.length; i++) {\n  const current = loadedContents[i];\n  try {\n    mergedContent = applyMergeStrategy(\n      mergedContent,\n      current.content,\n      current.mergeStrategy,\n      current.fileType\n    );\n  } catch (e) {\n    if (e.message.includes('Unknown merge strategy')) {\n      return [{ json: buildError(\n        'INVALID_MERGE_STRATEGY',\n        `Invalid merge strategy \"${current.mergeStrategy}\" for configuration \"${current.configKey}\"`,\n        {\n          config_key: current.configKey,\n          merge_strategy: current.mergeStrategy,\n          valid_strategies: ['override', 'merge_deep', 'merge_arrays', 'concat', 'merge_shallow']\n        }\n      )}];\n    }\n    return [{ json: buildError(\n      'MERGE_FAILED',\n      `Failed to merge configuration \"${current.configKey}\": ${e.message}`,\n      {\n        config_key: current.configKey,\n        merge_strategy: current.mergeStrategy,\n        error: e.message\n      }\n    )}];\n  }\n}\n\n// Build success response\nreturn [{\n  json: {\n    success: true,\n    data: {\n      config_key: firstInputData.config_key,\n      merged_content: mergedContent,\n      hierarchy: hierarchyInfo,\n      hierarchy_depth: hierarchyInfo.length\n    },\n    metadata: {\n      executionId: $execution.id,\n      durationMs: Date.now() - startTime,\n      timestamp: new Date().toISOString(),\n      version,\n      configs_loaded: loadedContents.length,\n      source_files: hierarchyChain.map(h => h.file_id)\n    }\n  }\n}];"
+      },
+      "id": "merge-hierarchy",
+      "name": "Parse & Merge Hierarchy",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2200, 260]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineAll",
+        "options": {}
+      },
+      "id": "merge-outputs",
+      "name": "Merge All Outputs",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.1,
+      "position": [2420, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Final output - just pass through the first valid response\nconst items = $input.all();\n\n// Find the first item with actual response data\nfor (const item of items) {\n  if (item.json && (item.json.success === true || item.json.success === false)) {\n    return [item];\n  }\n}\n\n// If no valid response found, return error\nreturn [{\n  json: {\n    success: false,\n    error: {\n      errorCode: 'UNKNOWN_ERROR',\n      errorMessage: 'No valid response generated',\n      errorDetails: {}\n    },\n    metadata: {\n      executionId: $execution.id,\n      durationMs: 0,\n      timestamp: new Date().toISOString(),\n      version: '2.0.0'\n    }\n  }\n}];"
+      },
+      "id": "final-output",
+      "name": "Final Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2640, 300]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Start Timer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Timer": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
+      "main": [
+        [
+          {
+            "node": "Is Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Valid?": {
+      "main": [
+        [
+          {
+            "node": "Operation Router",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Merge All Outputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Operation Router": {
+      "main": [
+        [
+          {
+            "node": "Load Registry (Config)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Load Registry (Hierarchy)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Load Registry (List)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Load Registry (Metadata)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Registry (Config)": {
+      "main": [
+        [
+          {
+            "node": "Process Registry (Config)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Process Registry (Config)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Registry (Hierarchy)": {
+      "main": [
+        [
+          {
+            "node": "Process Registry (Hierarchy)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Process Registry (Hierarchy)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Registry (List)": {
+      "main": [
+        [
+          {
+            "node": "Process Registry (List)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Process Registry (List)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Registry (Metadata)": {
+      "main": [
+        [
+          {
+            "node": "Process Registry (Metadata)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Process Registry (Metadata)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Registry (Config)": {
+      "main": [
+        [
+          {
+            "node": "Has Error? (Config)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Registry (Hierarchy)": {
+      "main": [
+        [
+          {
+            "node": "Has Error? (Hierarchy)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Registry (List)": {
+      "main": [
+        [
+          {
+            "node": "Merge All Outputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Registry (Metadata)": {
+      "main": [
+        [
+          {
+            "node": "Merge All Outputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Error? (Config)": {
+      "main": [
+        [
+          {
+            "node": "Merge All Outputs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Load File (Config)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Error? (Hierarchy)": {
+      "main": [
+        [
+          {
+            "node": "Merge All Outputs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Hierarchy Load",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load File (Config)": {
+      "main": [
+        [
+          {
+            "node": "Parse Content (Config)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Parse Content (Config)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Hierarchy Load": {
+      "main": [
+        [
+          {
+            "node": "Load File (Hierarchy)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load File (Hierarchy)": {
+      "main": [
+        [
+          {
+            "node": "Parse & Merge Hierarchy",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Parse & Merge Hierarchy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Content (Config)": {
+      "main": [
+        [
+          {
+            "node": "Merge All Outputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse & Merge Hierarchy": {
+      "main": [
+        [
+          {
+            "node": "Merge All Outputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge All Outputs": {
+      "main": [
+        [
+          {
+            "node": "Final Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0,
+  "updatedAt": "2026-01-14T12:00:00.000Z",
+  "versionId": "1"
+}

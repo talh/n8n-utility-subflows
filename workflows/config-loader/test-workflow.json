@@ -1,0 +1,789 @@
+{
+  "name": "TEST_CONFIG_LOADER",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "registry-sheet-id",
+              "name": "registry_sheet_id",
+              "value": "PASTE_YOUR_GOOGLE_SHEET_ID_HERE",
+              "type": "string"
+            },
+            {
+              "id": "registry-sheet-name",
+              "name": "registry_sheet_name",
+              "value": "Config_Registry",
+              "type": "string"
+            },
+            {
+              "id": "test-case",
+              "name": "test_case",
+              "value": "list_configs",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-registry-config",
+      "name": "Set Registry Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 300],
+      "notes": "1. Set registry_sheet_id to your Google Sheet ID\n2. Set test_case to one of: list_configs, load_config, load_with_hierarchy, get_metadata, error_missing_param, error_config_not_found"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.test_case }}",
+                    "rightValue": "list_configs",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "list_configs"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.test_case }}",
+                    "rightValue": "load_config",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "load_config"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.test_case }}",
+                    "rightValue": "load_with_hierarchy",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "load_with_hierarchy"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.test_case }}",
+                    "rightValue": "get_metadata",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "get_metadata"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.test_case }}",
+                    "rightValue": "error_missing_param",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "error_missing_param"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.test_case }}",
+                    "rightValue": "error_config_not_found",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "error_config_not_found"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "none"
+        }
+      },
+      "id": "test-router",
+      "name": "Select Test Case",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "operation",
+              "name": "operation",
+              "value": "list_configs",
+              "type": "string"
+            },
+            {
+              "id": "registry-sheet-id",
+              "name": "registry_sheet_id",
+              "value": "={{ $('Set Registry Config').item.json.registry_sheet_id }}",
+              "type": "string"
+            },
+            {
+              "id": "registry-sheet-name",
+              "name": "registry_sheet_name",
+              "value": "={{ $('Set Registry Config').item.json.registry_sheet_name }}",
+              "type": "string"
+            },
+            {
+              "id": "filter-active-only",
+              "name": "filter_active_only",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "test-list-configs",
+      "name": "Test: list_configs",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [660, 0]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "operation",
+              "name": "operation",
+              "value": "load_config",
+              "type": "string"
+            },
+            {
+              "id": "registry-sheet-id",
+              "name": "registry_sheet_id",
+              "value": "={{ $('Set Registry Config').item.json.registry_sheet_id }}",
+              "type": "string"
+            },
+            {
+              "id": "registry-sheet-name",
+              "name": "registry_sheet_name",
+              "value": "={{ $('Set Registry Config').item.json.registry_sheet_name }}",
+              "type": "string"
+            },
+            {
+              "id": "config-key",
+              "name": "config_key",
+              "value": "test_config",
+              "type": "string"
+            },
+            {
+              "id": "parse-content",
+              "name": "parse_content",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "test-load-config",
+      "name": "Test: load_config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [660, 200],
+      "notes": "Change config_key to match your test config"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "operation",
+              "name": "operation",
+              "value": "load_with_hierarchy",
+              "type": "string"
+            },
+            {
+              "id": "registry-sheet-id",
+              "name": "registry_sheet_id",
+              "value": "={{ $('Set Registry Config').item.json.registry_sheet_id }}",
+              "type": "string"
+            },
+            {
+              "id": "registry-sheet-name",
+              "name": "registry_sheet_name",
+              "value": "={{ $('Set Registry Config').item.json.registry_sheet_name }}",
+              "type": "string"
+            },
+            {
+              "id": "config-key",
+              "name": "config_key",
+              "value": "test_child_config",
+              "type": "string"
+            },
+            {
+              "id": "max-depth",
+              "name": "max_depth",
+              "value": 10,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "test-load-hierarchy",
+      "name": "Test: load_with_hierarchy",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [660, 400],
+      "notes": "Change config_key to a config that has a parent"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "operation",
+              "name": "operation",
+              "value": "get_metadata",
+              "type": "string"
+            },
+            {
+              "id": "registry-sheet-id",
+              "name": "registry_sheet_id",
+              "value": "={{ $('Set Registry Config').item.json.registry_sheet_id }}",
+              "type": "string"
+            },
+            {
+              "id": "registry-sheet-name",
+              "name": "registry_sheet_name",
+              "value": "={{ $('Set Registry Config').item.json.registry_sheet_name }}",
+              "type": "string"
+            },
+            {
+              "id": "config-key",
+              "name": "config_key",
+              "value": "test_config",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "test-get-metadata",
+      "name": "Test: get_metadata",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [660, 600],
+      "notes": "Change config_key to match your test config"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "operation",
+              "name": "operation",
+              "value": "load_config",
+              "type": "string"
+            },
+            {
+              "id": "registry-sheet-id",
+              "name": "registry_sheet_id",
+              "value": "={{ $('Set Registry Config').item.json.registry_sheet_id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "test-error-missing",
+      "name": "Test: Error Missing Param",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [660, 800],
+      "notes": "Missing config_key - should return MISSING_PARAMETER error"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "operation",
+              "name": "operation",
+              "value": "load_config",
+              "type": "string"
+            },
+            {
+              "id": "registry-sheet-id",
+              "name": "registry_sheet_id",
+              "value": "={{ $('Set Registry Config').item.json.registry_sheet_id }}",
+              "type": "string"
+            },
+            {
+              "id": "registry-sheet-name",
+              "name": "registry_sheet_name",
+              "value": "={{ $('Set Registry Config').item.json.registry_sheet_name }}",
+              "type": "string"
+            },
+            {
+              "id": "config-key",
+              "name": "config_key",
+              "value": "nonexistent_config_key_12345",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "test-error-not-found",
+      "name": "Test: Error Config Not Found",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [660, 1000],
+      "notes": "Invalid config_key - should return CONFIG_KEY_NOT_FOUND error"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        }
+      },
+      "id": "call-config-loader-1",
+      "name": "Call: list_configs",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [880, 0],
+      "notes": "Select CONFIG_LOADER workflow"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        }
+      },
+      "id": "call-config-loader-2",
+      "name": "Call: load_config",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [880, 200],
+      "notes": "Select CONFIG_LOADER workflow"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        }
+      },
+      "id": "call-config-loader-3",
+      "name": "Call: load_with_hierarchy",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [880, 400],
+      "notes": "Select CONFIG_LOADER workflow"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        }
+      },
+      "id": "call-config-loader-4",
+      "name": "Call: get_metadata",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [880, 600],
+      "notes": "Select CONFIG_LOADER workflow"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        }
+      },
+      "id": "call-config-loader-5",
+      "name": "Call: error_missing",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [880, 800],
+      "notes": "Select CONFIG_LOADER workflow"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        }
+      },
+      "id": "call-config-loader-6",
+      "name": "Call: error_not_found",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [880, 1000],
+      "notes": "Select CONFIG_LOADER workflow"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate test result\nconst result = $input.first().json;\n\nconst testName = 'list_configs';\nconst success = result.success;\nconst hasError = !!result.error;\nconst hasData = !!result.data;\nconst hasMetadata = !!result.metadata;\n\nlet status = 'UNKNOWN';\nlet details = '';\n\nif (success === true && hasData && hasMetadata) {\n  status = 'PASS';\n  details = `Found ${result.data.filtered_count} of ${result.data.total_count} configs`;\n} else if (success === false && hasError && hasMetadata) {\n  status = 'FAIL';\n  details = `Error: ${result.error.errorCode} - ${result.error.errorMessage}`;\n} else {\n  status = 'FAIL';\n  details = 'Invalid response structure';\n}\n\nreturn [{\n  json: {\n    test_name: testName,\n    status,\n    details,\n    response: result\n  }\n}];"
+      },
+      "id": "validate-result-1",
+      "name": "Result: list_configs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate test result\nconst result = $input.first().json;\n\nconst testName = 'load_config';\nconst success = result.success;\nconst hasError = !!result.error;\nconst hasData = !!result.data;\nconst hasMetadata = !!result.metadata;\n\nlet status = 'UNKNOWN';\nlet details = '';\n\nif (success === true && hasData && hasMetadata) {\n  status = 'PASS';\n  details = `Loaded config: ${result.data.config_key}, parsed: ${result.data.is_parsed}`;\n} else if (success === false && hasError && hasMetadata) {\n  status = 'FAIL';\n  details = `Error: ${result.error.errorCode} - ${result.error.errorMessage}`;\n} else {\n  status = 'FAIL';\n  details = 'Invalid response structure';\n}\n\nreturn [{\n  json: {\n    test_name: testName,\n    status,\n    details,\n    response: result\n  }\n}];"
+      },
+      "id": "validate-result-2",
+      "name": "Result: load_config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate test result\nconst result = $input.first().json;\n\nconst testName = 'load_with_hierarchy';\nconst success = result.success;\nconst hasError = !!result.error;\nconst hasData = !!result.data;\nconst hasMetadata = !!result.metadata;\n\nlet status = 'UNKNOWN';\nlet details = '';\n\nif (success === true && hasData && hasMetadata) {\n  status = 'PASS';\n  const depth = result.data.hierarchy_depth || 0;\n  details = `Loaded ${depth}-level hierarchy for: ${result.data.config_key}`;\n} else if (success === false && hasError && hasMetadata) {\n  status = 'FAIL';\n  details = `Error: ${result.error.errorCode} - ${result.error.errorMessage}`;\n} else {\n  status = 'FAIL';\n  details = 'Invalid response structure';\n}\n\nreturn [{\n  json: {\n    test_name: testName,\n    status,\n    details,\n    response: result\n  }\n}];"
+      },
+      "id": "validate-result-3",
+      "name": "Result: load_with_hierarchy",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate test result\nconst result = $input.first().json;\n\nconst testName = 'get_metadata';\nconst success = result.success;\nconst hasError = !!result.error;\nconst hasData = !!result.data;\nconst hasMetadata = !!result.metadata;\n\nlet status = 'UNKNOWN';\nlet details = '';\n\nif (success === true && hasData && hasMetadata) {\n  status = 'PASS';\n  details = `Got metadata for: ${result.data.config_key}, type: ${result.data.file_type}`;\n} else if (success === false && hasError && hasMetadata) {\n  status = 'FAIL';\n  details = `Error: ${result.error.errorCode} - ${result.error.errorMessage}`;\n} else {\n  status = 'FAIL';\n  details = 'Invalid response structure';\n}\n\nreturn [{\n  json: {\n    test_name: testName,\n    status,\n    details,\n    response: result\n  }\n}];"
+      },
+      "id": "validate-result-4",
+      "name": "Result: get_metadata",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, 600]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate error test result - should get MISSING_PARAMETER\nconst result = $input.first().json;\n\nconst testName = 'error_missing_param';\nconst expectedError = 'MISSING_PARAMETER';\n\nlet status = 'UNKNOWN';\nlet details = '';\n\nif (result.success === false && result.error?.errorCode === expectedError) {\n  status = 'PASS';\n  details = `Correctly returned ${expectedError} error`;\n} else if (result.success === true) {\n  status = 'FAIL';\n  details = 'Expected error but got success';\n} else {\n  status = 'FAIL';\n  details = `Expected ${expectedError} but got: ${result.error?.errorCode}`;\n}\n\nreturn [{\n  json: {\n    test_name: testName,\n    status,\n    details,\n    response: result\n  }\n}];"
+      },
+      "id": "validate-result-5",
+      "name": "Result: error_missing",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, 800]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate error test result - should get CONFIG_KEY_NOT_FOUND\nconst result = $input.first().json;\n\nconst testName = 'error_config_not_found';\nconst expectedError = 'CONFIG_KEY_NOT_FOUND';\n\nlet status = 'UNKNOWN';\nlet details = '';\n\nif (result.success === false && result.error?.errorCode === expectedError) {\n  status = 'PASS';\n  details = `Correctly returned ${expectedError} error`;\n} else if (result.success === true) {\n  status = 'FAIL';\n  details = 'Expected error but got success';\n} else {\n  status = 'FAIL';\n  details = `Expected ${expectedError} but got: ${result.error?.errorCode}`;\n}\n\nreturn [{\n  json: {\n    test_name: testName,\n    status,\n    details,\n    response: result\n  }\n}];"
+      },
+      "id": "validate-result-6",
+      "name": "Result: error_not_found",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, 1000]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Registry Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Registry Config": {
+      "main": [
+        [
+          {
+            "node": "Select Test Case",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Test Case": {
+      "main": [
+        [
+          {
+            "node": "Test: list_configs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Test: load_config",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Test: load_with_hierarchy",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Test: get_metadata",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Test: Error Missing Param",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Test: Error Config Not Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test: list_configs": {
+      "main": [
+        [
+          {
+            "node": "Call: list_configs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test: load_config": {
+      "main": [
+        [
+          {
+            "node": "Call: load_config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test: load_with_hierarchy": {
+      "main": [
+        [
+          {
+            "node": "Call: load_with_hierarchy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test: get_metadata": {
+      "main": [
+        [
+          {
+            "node": "Call: get_metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test: Error Missing Param": {
+      "main": [
+        [
+          {
+            "node": "Call: error_missing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test: Error Config Not Found": {
+      "main": [
+        [
+          {
+            "node": "Call: error_not_found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call: list_configs": {
+      "main": [
+        [
+          {
+            "node": "Result: list_configs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call: load_config": {
+      "main": [
+        [
+          {
+            "node": "Result: load_config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call: load_with_hierarchy": {
+      "main": [
+        [
+          {
+            "node": "Result: load_with_hierarchy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call: get_metadata": {
+      "main": [
+        [
+          {
+            "node": "Result: get_metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call: error_missing": {
+      "main": [
+        [
+          {
+            "node": "Result: error_missing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call: error_not_found": {
+      "main": [
+        [
+          {
+            "node": "Result: error_not_found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0,
+  "updatedAt": "2026-01-14T12:00:00.000Z",
+  "versionId": "1"
+}

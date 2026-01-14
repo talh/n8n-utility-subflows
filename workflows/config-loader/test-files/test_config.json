@@ -1,0 +1,13 @@
+{
+  "name": "Test Configuration",
+  "version": "1.0.0",
+  "settings": {
+    "enabled": true,
+    "timeout": 5000,
+    "retries": 3
+  },
+  "options": {
+    "debug": false,
+    "logLevel": "info"
+  }
+}
