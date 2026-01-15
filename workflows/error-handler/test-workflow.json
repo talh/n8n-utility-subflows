@@ -1,0 +1,271 @@
+{
+  "name": "TEST_ERROR_HANDLER",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Test Configuration\n// Set which tests to run\n\nconst testConfig = {\n  // Test mode: 'full', 'classify_only', 'single', 'error_types', 'unit', 'validation', 'operation', 'integration', 'performance'\n  test_mode: 'full',\n  \n  // For single test mode\n  single_test_id: null,\n  \n  // Skip options (for environments without full setup)\n  skip_email_tests: true,  // Set to false when Gmail is configured\n  skip_drive_tests: true,  // Set to false when Drive folder is configured\n  \n  // Test categories to run\n  run_error_type_tests: true,\n  run_unit_tests: true,\n  run_validation_tests: true,\n  run_operation_tests: true,\n  run_integration_tests: false,  // Requires Gmail and Drive configured\n  run_performance_tests: false   // Performance benchmarks\n};\n\nreturn [{ json: { testConfig } }];"
+      },
+      "id": "test-config",
+      "name": "Test Configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Generate All Test Cases\nconst testConfig = $input.first().json.testConfig;\n\nconst testCases = [];\n\n// ============================================\n// ERROR TYPE CLASSIFICATION TESTS (14 tests)\n// ============================================\nif (testConfig.run_error_type_tests) {\n  testCases.push({\n    test_id: 'EH-ET01',\n    test_name: 'Classify API_ERROR/RATE_LIMIT',\n    category: 'error_type',\n    operation: 'classify',\n    input: {\n      error: { message: 'Rate limit exceeded. 429 too many requests.', code: '429' },\n      context: { workflow_name: 'Test', stage: 'test' }\n    },\n    expected: {\n      'data.classification.type': 'API_ERROR',\n      'data.classification.subtype': 'RATE_LIMIT',\n      'data.classification.severity': 'warning',\n      'data.classification.recoverable': true\n    }\n  });\n  \n  testCases.push({\n    test_id: 'EH-ET02',\n    test_name: 'Classify API_ERROR/AUTH_FAILED',\n    category: 'error_type',\n    operation: 'classify',\n    input: {\n      error: { message: 'Unauthorized: Invalid API key', code: '401' },\n      context: { workflow_name: 'Test', stage: 'test' }\n    },\n    expected: {\n      'data.classification.type': 'API_ERROR',\n      'data.classification.subtype': 'AUTH_FAILED',\n      'data.classification.severity': 'critical',\n      'data.classification.recoverable': false\n    }\n  });\n  \n  testCases.push({\n    test_id: 'EH-ET03',\n    test_name: 'Classify API_ERROR/TIMEOUT',\n    category: 'error_type',\n    operation: 'classify',\n    input: {\n      error: { message: 'Request timed out after 30 seconds' },\n      context: { workflow_name: 'Test', stage: 'test' }\n    },\n    expected: {\n      'data.classification.type': 'API_ERROR',\n      'data.classification.subtype': 'TIMEOUT',\n      'data.classification.severity': 'warning',\n      'data.classification.recoverable': true\n    }\n  });\n  \n  testCases.push({\n    test_id: 'EH-ET04',\n    test_name: 'Classify API_ERROR/SERVER_ERROR',\n    category: 'error_type',\n    operation: 'classify',\n    input: {\n      error: { message: '500 Internal Server Error', code: '500' },\n      context: { workflow_name: 'Test', stage: 'test' }\n    },\n    expected: {\n      'data.classification.type': 'API_ERROR',\n      'data.classification.subtype': 'SERVER_ERROR',\n      'data.classification.severity': 'error',\n      'data.classification.recoverable': true\n    }\n  });\n  \n  testCases.push({\n    test_id: 'EH-ET05',\n    test_name: 'Classify FILE_ERROR/NOT_FOUND',\n    category: 'error_type',\n    operation: 'classify',\n    input: {\n      error: { message: 'File not found: /path/to/file.txt' },\n      context: { workflow_name: 'Test', stage: 'test' }\n    },\n    expected: {\n      'data.classification.type': 'FILE_ERROR',\n      'data.classification.subtype': 'NOT_FOUND',\n      'data.classification.severity': 'error',\n      'data.classification.recoverable': false\n    }\n  });\n  \n  testCases.push({\n    test_id: 'EH-ET06',\n    test_name: 'Classify FILE_ERROR/PERMISSION_DENIED',\n    category: 'error_type',\n    operation: 'classify',\n    input: {\n      error: { message: 'Permission denied: cannot access file' },\n      context: { workflow_name: 'Test', stage: 'test' }\n    },\n    expected: {\n      'data.classification.type': 'FILE_ERROR',\n      'data.classification.subtype': 'PERMISSION_DENIED',\n      'data.classification.severity': 'error',\n      'data.classification.recoverable': false\n    }\n  });\n  \n  testCases.push({\n    test_id: 'EH-ET07',\n    test_name: 'Classify FILE_ERROR/QUOTA_EXCEEDED',\n    category: 'error_type',\n    operation: 'classify',\n    input: {\n      error: { message: 'Storage quota exceeded. No space left.' },\n      context: { workflow_name: 'Test', stage: 'test' }\n    },\n    expected: {\n      'data.classification.type': 'FILE_ERROR',\n      'data.classification.subtype': 'QUOTA_EXCEEDED',\n      'data.classification.severity': 'critical',\n      'data.classification.recoverable': false\n    }\n  });\n  \n  testCases.push({\n    test_id: 'EH-ET08',\n    test_name: 'Classify DATA_ERROR/VALIDATION_FAILED',\n    category: 'error_type',\n    operation: 'classify',\n    input: {\n      error: { message: 'Validation failed: missing required field' },\n      context: { workflow_name: 'Test', stage: 'test' }\n    },\n    expected: {\n      'data.classification.type': 'DATA_ERROR',\n      'data.classification.subtype': 'VALIDATION_FAILED',\n      'data.classification.severity': 'error',\n      'data.classification.recoverable': false\n    }\n  });\n  \n  testCases.push({\n    test_id: 'EH-ET09',\n    test_name: 'Classify DATA_ERROR/PARSE_FAILED',\n    category: 'error_type',\n    operation: 'classify',\n    input: {\n      error: { message: 'JSON parse error: unexpected token at position 42' },\n      context: { workflow_name: 'Test', stage: 'test' }\n    },\n    expected: {\n      'data.classification.type': 'DATA_ERROR',\n      'data.classification.subtype': 'PARSE_FAILED',\n      'data.classification.severity': 'error',\n      'data.classification.recoverable': true\n    }\n  });\n  \n  testCases.push({\n    test_id: 'EH-ET10',\n    test_name: 'Classify CONFIG_ERROR/MISSING_CONFIG',\n    category: 'error_type',\n    operation: 'classify',\n    input: {\n      error: { message: 'Config file not found: settings.json' },\n      context: { workflow_name: 'Test', stage: 'test' }\n    },\n    expected: {\n      'data.classification.type': 'CONFIG_ERROR',\n      'data.classification.subtype': 'MISSING_CONFIG',\n      'data.classification.severity': 'critical',\n      'data.classification.recoverable': false\n    }\n  });\n  \n  testCases.push({\n    test_id: 'EH-ET11',\n    test_name: 'Classify CONFIG_ERROR/INVALID_CONFIG',\n    category: 'error_type',\n    operation: 'classify',\n    input: {\n      error: { message: 'Invalid config: malformed JSON syntax' },\n      context: { workflow_name: 'Test', stage: 'test' }\n    },\n    expected: {\n      'data.classification.type': 'CONFIG_ERROR',\n      'data.classification.subtype': 'INVALID_CONFIG',\n      'data.classification.severity': 'error',\n      'data.classification.recoverable': false\n    }\n  });\n  \n  testCases.push({\n    test_id: 'EH-ET12',\n    test_name: 'Classify TRACKER_ERROR/UPDATE_FAILED',\n    category: 'error_type',\n    operation: 'classify',\n    input: {\n      error: { message: 'Tracker update failed: API error' },\n      context: { workflow_name: 'Test', stage: 'test' }\n    },\n    expected: {\n      'data.classification.type': 'TRACKER_ERROR',\n      'data.classification.subtype': 'UPDATE_FAILED',\n      'data.classification.severity': 'warning',\n      'data.classification.recoverable': true\n    }\n  });\n  \n  testCases.push({\n    test_id: 'EH-ET13',\n    test_name: 'Classify TRACKER_ERROR/ROW_NOT_FOUND',\n    category: 'error_type',\n    operation: 'classify',\n    input: {\n      error: { message: 'Tracker row not found for ID: TL_001' },\n      context: { workflow_name: 'Test', stage: 'test' }\n    },\n    expected: {\n      'data.classification.type': 'TRACKER_ERROR',\n      'data.classification.subtype': 'ROW_NOT_FOUND',\n      'data.classification.severity': 'error',\n      'data.classification.recoverable': false\n    }\n  });\n  \n  testCases.push({\n    test_id: 'EH-ET14',\n    test_name: 'Classify UNKNOWN',\n    category: 'error_type',\n    operation: 'classify',\n    input: {\n      error: { message: 'xyzabc123 unrecognizable error message' },\n      context: { workflow_name: 'Test', stage: 'test' }\n    },\n    expected: {\n      'data.classification.type': 'UNKNOWN',\n      'data.classification.subtype': null,\n      'data.classification.severity': 'error',\n      'data.classification.recoverable': false\n    }\n  });\n}\n\n// ============================================\n// UNIT TESTS (14 tests)\n// ============================================\nif (testConfig.run_unit_tests) {\n  // EH-U01: Classify rate limit by code (covered by ET01 but testing via handle)\n  testCases.push({\n    test_id: 'EH-U01',\n    test_name: 'Classify rate limit (429) via handle',\n    category: 'unit',\n    operation: 'handle',\n    input: {\n      error: { message: 'Rate limited', code: '429' },\n      context: { workflow_name: 'Test', stage: 'test' },\n      notify: false\n    },\n    expected: {\n      'data.classification.type': 'API_ERROR',\n      'data.classification.subtype': 'RATE_LIMIT'\n    },\n    skip_drive: true\n  });\n  \n  // EH-U02: Classify file not found via message pattern\n  testCases.push({\n    test_id: 'EH-U02',\n    test_name: 'Classify file not found via message',\n    category: 'unit',\n    operation: 'handle',\n    input: {\n      error: { message: 'The file does not exist at /path/file.txt' },\n      context: { workflow_name: 'Test', stage: 'test' },\n      notify: false\n    },\n    expected: {\n      'data.classification.type': 'FILE_ERROR',\n      'data.classification.subtype': 'NOT_FOUND'\n    },\n    skip_drive: true\n  });\n  \n  // EH-U03: Classify auth error and verify critical severity\n  testCases.push({\n    test_id: 'EH-U03',\n    test_name: 'Classify auth error with critical severity',\n    category: 'unit',\n    operation: 'handle',\n    input: {\n      error: { message: 'Unauthorized access', code: '401' },\n      context: { workflow_name: 'Test', stage: 'test' },\n      notify: false\n    },\n    expected: {\n      'data.classification.severity': 'critical'\n    },\n    skip_drive: true\n  });\n  \n  // EH-U04: Classify unknown error\n  testCases.push({\n    test_id: 'EH-U04',\n    test_name: 'Classify unknown error fallback',\n    category: 'unit',\n    operation: 'handle',\n    input: {\n      error: { message: 'xyz123abc totally unknown' },\n      context: { workflow_name: 'Test', stage: 'test' },\n      notify: false\n    },\n    expected: {\n      'data.classification.type': 'UNKNOWN'\n    },\n    skip_drive: true\n  });\n\n  // EH-U05: Error ID format test\n  testCases.push({\n    test_id: 'EH-U05',\n    test_name: 'Error ID format validation',\n    category: 'unit',\n    operation: 'handle',\n    input: {\n      error: { message: 'Test error for ID format' },\n      context: { workflow_name: 'Test', stage: 'test' },\n      notify: false\n    },\n    expected: {\n      'data.error_id': '__REGEX__^ERR-\\\\d{8}-\\\\d{6}-[a-z0-9]{6}$'\n    },\n    skip_drive: true\n  });\n  \n  // EH-U06: Error ID uniqueness test (generate multiple IDs)\n  testCases.push({\n    test_id: 'EH-U06',\n    test_name: 'Error ID uniqueness (first of batch)',\n    category: 'unit',\n    operation: 'handle',\n    input: {\n      error: { message: 'Uniqueness test error 1' },\n      context: { workflow_name: 'Test', stage: 'uniqueness_test' },\n      notify: false\n    },\n    expected: {\n      'success': true,\n      'data.error_id': '__EXISTS__'\n    },\n    skip_drive: true,\n    collect_for_uniqueness: true\n  });\n  \n  // Recovery action for recoverable error\n  testCases.push({\n    test_id: 'EH-U07',\n    test_name: 'Recovery action for recoverable error',\n    category: 'unit',\n    operation: 'handle',\n    input: {\n      error: { message: 'Rate limit exceeded', code: '429' },\n      context: { workflow_name: 'Test', stage: 'test' },\n      notify: false\n    },\n    expected: {\n      'data.recovery_action.action': 'retry_with_backoff',\n      'data.recovery_action.wait_seconds': 60\n    },\n    skip_drive: true\n  });\n  \n  // Recovery action for non-recoverable error\n  testCases.push({\n    test_id: 'EH-U08',\n    test_name: 'Recovery action for non-recoverable error',\n    category: 'unit',\n    operation: 'handle',\n    input: {\n      error: { message: 'Authentication failed', code: '401' },\n      context: { workflow_name: 'Test', stage: 'test' },\n      notify: false\n    },\n    expected: {\n      'data.recovery_action.action': 'abort'\n    },\n    skip_drive: true\n  });\n  \n  // Tracker data with topic_id\n  testCases.push({\n    test_id: 'EH-U09',\n    test_name: 'Tracker update data with topic_id',\n    category: 'unit',\n    operation: 'handle',\n    input: {\n      error: { message: 'Test error' },\n      context: { workflow_name: 'Test', stage: 'test', topic_id: 'TL_001', series: 'TL' },\n      notify: false\n    },\n    expected: {\n      'data.tracker_update_data.should_update': true,\n      'data.tracker_update_data.suggested_status': 'Error'\n    },\n    skip_drive: true\n  });\n  \n  // Tracker data without topic_id\n  testCases.push({\n    test_id: 'EH-U10',\n    test_name: 'Tracker update data without topic_id',\n    category: 'unit',\n    operation: 'handle',\n    input: {\n      error: { message: 'Test error' },\n      context: { workflow_name: 'Test', stage: 'test' },\n      notify: false\n    },\n    expected: {\n      'data.tracker_update_data.should_update': false\n    },\n    skip_drive: true\n  });\n  \n  // EH-U11: Context preservation test\n  testCases.push({\n    test_id: 'EH-U11',\n    test_name: 'Context preservation in tracker_update_data',\n    category: 'unit',\n    operation: 'handle',\n    input: {\n      error: { message: 'Test error with full context', code: 'TEST_CODE', stack: 'Error at line 1' },\n      context: { \n        workflow_name: 'TestWorkflow', \n        stage: 'test_stage', \n        topic_id: 'TL_TEST_001', \n        series: 'TL',\n        node_name: 'TestNode',\n        input_data: { test: true }\n      },\n      notify: false\n    },\n    expected: {\n      'success': true,\n      'data.tracker_update_data.should_update': true,\n      'data.tracker_update_data.error_id': '__EXISTS__',\n      'data.tracker_update_data.error_message': '__EXISTS__',\n      'data.tracker_update_data.timestamp': '__EXISTS__'\n    },\n    skip_drive: true\n  });\n  \n  // Recommended steps generation\n  testCases.push({\n    test_id: 'EH-U12',\n    test_name: 'Recommended steps generation',\n    category: 'unit',\n    operation: 'handle',\n    input: {\n      error: { message: 'Rate limit exceeded' },\n      context: { workflow_name: 'Test', stage: 'test' },\n      notify: false\n    },\n    expected: {\n      'data.recommended_steps': '__ARRAY_NOT_EMPTY__'\n    },\n    skip_drive: true\n  });\n  \n  // Notify flag false\n  testCases.push({\n    test_id: 'EH-U13',\n    test_name: 'Notify flag respected (false)',\n    category: 'unit',\n    operation: 'handle',\n    input: {\n      error: { message: 'Test error' },\n      context: { workflow_name: 'Test', stage: 'test' },\n      notify: false\n    },\n    expected: {\n      'data.notifications_sent': '__EMPTY_ARRAY__'\n    },\n    skip_drive: true\n  });\n  \n  // Recovery preference override\n  testCases.push({\n    test_id: 'EH-U14',\n    test_name: 'Recovery preference override',\n    category: 'unit',\n    operation: 'handle',\n    input: {\n      error: { message: 'Rate limit exceeded' },\n      context: { workflow_name: 'Test', stage: 'test' },\n      recovery_preference: 'skip',\n      notify: false\n    },\n    expected: {\n      'data.recovery_action.action': 'skip'\n    },\n    skip_drive: true\n  });\n}\n\n// ============================================\n// VALIDATION/ERROR HANDLING TESTS (9 tests)\n// ============================================\nif (testConfig.run_validation_tests) {\n  // EH-E01: Email send failure (requires Gmail to fail gracefully)\n  testCases.push({\n    test_id: 'EH-E01',\n    test_name: 'Email send failure graceful handling',\n    category: 'validation',\n    operation: 'handle',\n    input: {\n      error: { message: 'Critical test error for email failure' },\n      context: { workflow_name: 'Test', stage: 'test' },\n      notify: true  // This will attempt to send email\n    },\n    expected: {\n      'success': true,  // Should still succeed overall\n      'data.classification': '__EXISTS__',\n      'data.error_id': '__EXISTS__'\n    },\n    skip_email: true,  // Skip if Gmail not configured\n    skip_drive: true\n  });\n  \n  // EH-E02: File write failure (requires Drive to fail gracefully)\n  testCases.push({\n    test_id: 'EH-E02',\n    test_name: 'File write failure graceful handling',\n    category: 'validation',\n    operation: 'handle',\n    input: {\n      error: { message: 'Test error for log failure' },\n      context: { workflow_name: 'Test', stage: 'test' },\n      notify: false\n    },\n    expected: {\n      'success': true,  // Should still succeed overall\n      'data.classification': '__EXISTS__',\n      'data.error_id': '__EXISTS__'\n    },\n    skip_drive: true  // Will test without Drive configured\n  });\n  \n  // EH-E03: Complete failure (both email and file fail)\n  testCases.push({\n    test_id: 'EH-E03',\n    test_name: 'Complete failure (both services fail) still returns classification',\n    category: 'validation',\n    operation: 'handle',\n    input: {\n      error: { message: 'Test error when everything fails' },\n      context: { workflow_name: 'Test', stage: 'test' },\n      notify: true\n    },\n    expected: {\n      'success': true,\n      'data.classification': '__EXISTS__',\n      'data.recovery_action': '__EXISTS__',\n      'data.error_id': '__EXISTS__'\n    },\n    skip_email: true,\n    skip_drive: true\n  });\n  \n  // EH-E04: Invalid recovery action in recover operation\n  testCases.push({\n    test_id: 'EH-E04',\n    test_name: 'Invalid recovery action',\n    category: 'validation',\n    operation: 'recover',\n    input: {\n      error_id: 'ERR-20260114-103000-abc123',\n      recovery_action: 'invalid_action'\n    },\n    expected: {\n      'success': false,\n      'error.errorCode': 'DATA_VALIDATION_FAILED'\n    }\n  });\n  \n  // EH-E05: Missing error.message\n  testCases.push({\n    test_id: 'EH-E05',\n    test_name: 'Missing required field (error.message)',\n    category: 'validation',\n    operation: 'handle',\n    input: {\n      error: {},\n      context: { workflow_name: 'Test', stage: 'test' }\n    },\n    expected: {\n      'success': false,\n      'error.errorCode': 'DATA_MISSING_REQUIRED'\n    }\n  });\n  \n  // EH-E06: Invalid error_id format\n  testCases.push({\n    test_id: 'EH-E06',\n    test_name: 'Invalid error_id format',\n    category: 'validation',\n    operation: 'recover',\n    input: {\n      error_id: 'BAD-FORMAT-123',\n      recovery_action: 'retry'\n    },\n    expected: {\n      'success': false,\n      'error.errorCode': 'DATA_VALIDATION_FAILED'\n    }\n  });\n  \n  // EH-E07: Invalid operation\n  testCases.push({\n    test_id: 'EH-E07',\n    test_name: 'Invalid operation',\n    category: 'validation',\n    operation: 'invalid_operation',\n    input: {\n      error: { message: 'Test' },\n      context: { workflow_name: 'Test', stage: 'test' }\n    },\n    expected: {\n      'success': false,\n      'error.errorCode': 'DATA_VALIDATION_FAILED'\n    }\n  });\n  \n  // EH-E08: Missing context\n  testCases.push({\n    test_id: 'EH-E08',\n    test_name: 'Missing context object',\n    category: 'validation',\n    operation: 'handle',\n    input: {\n      error: { message: 'Test error' }\n    },\n    expected: {\n      'success': false,\n      'error.errorCode': 'DATA_MISSING_REQUIRED'\n    }\n  });\n  \n  // EH-E09: Invalid recovery_preference\n  testCases.push({\n    test_id: 'EH-E09',\n    test_name: 'Invalid recovery_preference',\n    category: 'validation',\n    operation: 'handle',\n    input: {\n      error: { message: 'Test error' },\n      context: { workflow_name: 'Test', stage: 'test' },\n      recovery_preference: 'invalid_preference'\n    },\n    expected: {\n      'success': false,\n      'error.errorCode': 'DATA_VALIDATION_FAILED'\n    }\n  });\n}\n\n// ============================================\n// OPERATION TESTS (3 tests)\n// ============================================\nif (testConfig.run_operation_tests) {\n  // EH-O01: Full handle operation flow\n  testCases.push({\n    test_id: 'EH-O01',\n    test_name: 'Full handle operation flow',\n    category: 'operation',\n    operation: 'handle',\n    input: {\n      error: { message: 'Test error for full handle flow', code: 'TEST_001' },\n      context: { \n        workflow_name: 'TestWorkflow', \n        stage: 'test_stage', \n        topic_id: 'TL_TEST_001', \n        series: 'TL',\n        node_name: 'TestNode'\n      },\n      notify: false\n    },\n    expected: {\n      'success': true,\n      'data.error_id': '__EXISTS__',\n      'data.classification': '__EXISTS__',\n      'data.classification.type': '__EXISTS__',\n      'data.classification.subtype': '__EXISTS__',\n      'data.classification.severity': '__EXISTS__',\n      'data.classification.recoverable': '__EXISTS__',\n      'data.recovery_action': '__EXISTS__',\n      'data.recovery_action.action': '__EXISTS__',\n      'data.notifications_sent': '__EXISTS__',\n      'data.recommended_steps': '__ARRAY_NOT_EMPTY__',\n      'data.tracker_update_data': '__EXISTS__',\n      'data.tracker_update_data.should_update': true,\n      'metadata.executionId': '__EXISTS__',\n      'metadata.durationMs': '__EXISTS__',\n      'metadata.timestamp': '__EXISTS__',\n      'metadata.version': '2.0.0'\n    },\n    skip_drive: true\n  });\n  \n  // EH-O02: Classify operation\n  testCases.push({\n    test_id: 'EH-O02',\n    test_name: 'Classify operation (no side effects)',\n    category: 'operation',\n    operation: 'classify',\n    input: {\n      error: { message: 'Test error for classify' },\n      context: { workflow_name: 'Test', stage: 'test' }\n    },\n    expected: {\n      'success': true,\n      'data.classification': '__EXISTS__',\n      'data.suggested_recovery': '__EXISTS__'\n    }\n  });\n  \n  // EH-O03: Recover operation\n  testCases.push({\n    test_id: 'EH-O03',\n    test_name: 'Recover operation',\n    category: 'operation',\n    operation: 'recover',\n    input: {\n      error_id: 'ERR-20260114-103000-abc123',\n      recovery_action: 'retry',\n      retry_context: { use_fallback: true }\n    },\n    expected: {\n      'success': true,\n      'data.error_id': 'ERR-20260114-103000-abc123',\n      'data.recovery_action': 'retry',\n      'data.recovery_guidance': '__EXISTS__'\n    }\n  });\n}\n\n// ============================================\n// INTEGRATION TESTS (6 tests - require Gmail/Drive)\n// ============================================\nif (testConfig.run_integration_tests) {\n  // EH-I01: Full flow with email\n  testCases.push({\n    test_id: 'EH-I01',\n    test_name: 'Full flow with email notification',\n    category: 'integration',\n    operation: 'handle',\n    input: {\n      error: { message: 'Integration test - critical error', code: '500' },\n      context: { workflow_name: 'IntegrationTest', stage: 'test', topic_id: 'INT_001' },\n      notify: true\n    },\n    expected: {\n      'success': true,\n      'data.notifications_sent': '__ARRAY_NOT_EMPTY__'\n    },\n    skip_email: false,\n    skip_drive: false\n  });\n  \n  // EH-I02: Full flow with logging\n  testCases.push({\n    test_id: 'EH-I02',\n    test_name: 'Full flow with error logging',\n    category: 'integration',\n    operation: 'handle',\n    input: {\n      error: { message: 'Integration test - logging test' },\n      context: { workflow_name: 'IntegrationTest', stage: 'test' },\n      notify: false\n    },\n    expected: {\n      'success': true,\n      'data.log_file': '__EXISTS__'\n    },\n    skip_email: true,\n    skip_drive: false\n  });\n  \n  // EH-I03: Throttle persistence\n  testCases.push({\n    test_id: 'EH-I03',\n    test_name: 'Notification throttle persistence',\n    category: 'integration',\n    operation: 'handle',\n    input: {\n      error: { message: 'Throttle test error' },\n      context: { workflow_name: 'ThrottleTest', stage: 'test', topic_id: 'THROTTLE_001' },\n      notify: true\n    },\n    expected: {\n      'success': true\n    },\n    skip_email: false,\n    skip_drive: false\n  });\n  \n  // EH-I04: Daily log rotation\n  testCases.push({\n    test_id: 'EH-I04',\n    test_name: 'Daily log file creation',\n    category: 'integration',\n    operation: 'handle',\n    input: {\n      error: { message: 'Log rotation test' },\n      context: { workflow_name: 'LogTest', stage: 'test' },\n      notify: false\n    },\n    expected: {\n      'success': true,\n      'data.log_file': '__CONTAINS__errors.jsonl'\n    },\n    skip_email: true,\n    skip_drive: false\n  });\n  \n  // EH-I05: Concurrent handling (run same test multiple times)\n  testCases.push({\n    test_id: 'EH-I05',\n    test_name: 'Concurrent error handling',\n    category: 'integration',\n    operation: 'handle',\n    input: {\n      error: { message: 'Concurrent test error' },\n      context: { workflow_name: 'ConcurrentTest', stage: 'test' },\n      notify: false\n    },\n    expected: {\n      'success': true,\n      'data.error_id': '__EXISTS__'\n    },\n    skip_email: true,\n    skip_drive: true\n  });\n  \n  // EH-I06: Caller pattern test\n  testCases.push({\n    test_id: 'EH-I06',\n    test_name: 'Caller pattern - tracker data usable',\n    category: 'integration',\n    operation: 'handle',\n    input: {\n      error: { message: 'Caller pattern test' },\n      context: { workflow_name: 'CallerTest', stage: 'test', topic_id: 'CALLER_001', series: 'TEST' },\n      notify: false\n    },\n    expected: {\n      'success': true,\n      'data.tracker_update_data.should_update': true,\n      'data.tracker_update_data.suggested_status': 'Error',\n      'data.tracker_update_data.error_id': '__EXISTS__'\n    },\n    skip_email: true,\n    skip_drive: true\n  });\n}\n\n// ============================================\n// PERFORMANCE TESTS (5 tests)\n// ============================================\nif (testConfig.run_performance_tests) {\n  // EH-P01: Classification speed\n  testCases.push({\n    test_id: 'EH-P01',\n    test_name: 'Classification speed (< 100ms)',\n    category: 'performance',\n    operation: 'classify',\n    input: {\n      error: { message: 'Performance test error' },\n      context: { workflow_name: 'PerfTest', stage: 'test' }\n    },\n    expected: {\n      'success': true\n    },\n    max_duration_ms: 100\n  });\n  \n  // EH-P02: Full handling speed\n  testCases.push({\n    test_id: 'EH-P02',\n    test_name: 'Full handling speed (< 500ms without services)',\n    category: 'performance',\n    operation: 'handle',\n    input: {\n      error: { message: 'Performance test error' },\n      context: { workflow_name: 'PerfTest', stage: 'test' },\n      notify: false\n    },\n    expected: {\n      'success': true\n    },\n    max_duration_ms: 500,\n    skip_drive: true\n  });\n  \n  // EH-P03: Response structure complete\n  testCases.push({\n    test_id: 'EH-P03',\n    test_name: 'Response structure completeness',\n    category: 'performance',\n    operation: 'handle',\n    input: {\n      error: { message: 'Structure test' },\n      context: { workflow_name: 'Test', stage: 'test', topic_id: 'STRUCT_001' },\n      notify: false\n    },\n    expected: {\n      'success': true,\n      'data': '__EXISTS__',\n      'metadata': '__EXISTS__'\n    },\n    skip_drive: true\n  });\n  \n  // EH-P04: Metadata presence\n  testCases.push({\n    test_id: 'EH-P04',\n    test_name: 'Metadata fields present',\n    category: 'performance',\n    operation: 'handle',\n    input: {\n      error: { message: 'Metadata test' },\n      context: { workflow_name: 'Test', stage: 'test' },\n      notify: false\n    },\n    expected: {\n      'metadata.executionId': '__EXISTS__',\n      'metadata.durationMs': '__EXISTS__',\n      'metadata.timestamp': '__EXISTS__',\n      'metadata.version': '__EXISTS__'\n    },\n    skip_drive: true\n  });\n  \n  // EH-P05: Recovery operation speed\n  testCases.push({\n    test_id: 'EH-P05',\n    test_name: 'Recover operation speed (< 100ms)',\n    category: 'performance',\n    operation: 'recover',\n    input: {\n      error_id: 'ERR-20260114-103000-abc123',\n      recovery_action: 'retry'\n    },\n    expected: {\n      'success': true\n    },\n    max_duration_ms: 100\n  });\n}\n\n// Filter based on skip options\nconst filteredTests = testCases.filter(test => {\n  if (testConfig.skip_email_tests && test.skip_email === false) return false;\n  if (testConfig.skip_drive_tests && test.skip_drive === false) return false;\n  if (testConfig.test_mode === 'single' && test.test_id !== testConfig.single_test_id) return false;\n  if (testConfig.test_mode === 'classify_only' && test.operation !== 'classify') return false;\n  if (testConfig.test_mode === 'error_types' && test.category !== 'error_type') return false;\n  if (testConfig.test_mode === 'unit' && test.category !== 'unit') return false;\n  if (testConfig.test_mode === 'validation' && test.category !== 'validation') return false;\n  if (testConfig.test_mode === 'operation' && test.category !== 'operation') return false;\n  if (testConfig.test_mode === 'integration' && test.category !== 'integration') return false;\n  if (testConfig.test_mode === 'performance' && test.category !== 'performance') return false;\n  return true;\n});\n\n// Return test cases as separate items for batch processing\nreturn filteredTests.map(test => ({ json: { test, testConfig } }));"
+      },
+      "id": "generate-tests",
+      "name": "Generate Test Cases",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "split-tests",
+      "name": "Split Tests",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Prepare test execution\nconst test = $input.first().json.test;\nconst testConfig = $input.first().json.testConfig;\n\n// Build the input for ERROR_HANDLER\nconst errorHandlerInput = {\n  operation: test.operation,\n  ...test.input\n};\n\nreturn [{\n  json: {\n    test,\n    testConfig,\n    errorHandlerInput,\n    startTime: Date.now()\n  }\n}];"
+      },
+      "id": "prepare-execution",
+      "name": "Prepare Execution",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 300]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "T9Z7opfRT2fAFst-NAJ6W",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "call-error-handler",
+      "name": "Call ERROR_HANDLER",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1100, 300],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Evaluate Test Results\nconst input = $input.first().json;\nconst test = input.test;\nconst startTime = input.startTime;\nconst response = input.json || input; // Handle different response formats\n\nconst endTime = Date.now();\nconst duration = endTime - startTime;\n\n// Helper to get nested property\nfunction getNestedProperty(obj, path) {\n  return path.split('.').reduce((current, key) => {\n    return current && current[key] !== undefined ? current[key] : undefined;\n  }, obj);\n}\n\n// Evaluate each expected condition\nlet passed = true;\nconst failures = [];\nconst actuals = {};\n\nfor (const [path, expected] of Object.entries(test.expected)) {\n  const actual = getNestedProperty(response, path);\n  actuals[path] = actual;\n  \n  let matches = false;\n  \n  // Handle special markers\n  if (typeof expected === 'string') {\n    if (expected === '__EXISTS__') {\n      // Check that value exists and is not undefined/null\n      matches = actual !== undefined && actual !== null;\n    } else if (expected === '__ARRAY_NOT_EMPTY__') {\n      // Check that value is a non-empty array\n      matches = Array.isArray(actual) && actual.length > 0;\n    } else if (expected === '__EMPTY_ARRAY__') {\n      // Check that value is an empty array\n      matches = Array.isArray(actual) && actual.length === 0;\n    } else if (expected.startsWith('__REGEX__')) {\n      // Check regex pattern\n      const pattern = expected.substring(9);\n      try {\n        const regex = new RegExp(pattern);\n        matches = regex.test(actual);\n      } catch (e) {\n        matches = false;\n      }\n    } else if (expected.startsWith('__CONTAINS__')) {\n      // Check if string contains substring\n      const substring = expected.substring(12);\n      matches = typeof actual === 'string' && actual.includes(substring);\n    } else {\n      // Direct string comparison\n      matches = actual === expected;\n    }\n  } else if (expected instanceof RegExp || (typeof expected === 'object' && expected !== null && expected.source)) {\n    // Regex match\n    const regex = expected instanceof RegExp ? expected : new RegExp(expected.source, expected.flags);\n    matches = regex.test(actual);\n  } else if (typeof expected === 'function') {\n    // Function evaluation\n    try {\n      matches = expected(actual);\n    } catch (e) {\n      matches = false;\n    }\n  } else if (Array.isArray(expected)) {\n    // Array comparison\n    matches = JSON.stringify(actual) === JSON.stringify(expected);\n  } else if (typeof expected === 'boolean' || typeof expected === 'number') {\n    // Direct comparison for primitives\n    matches = actual === expected;\n  } else {\n    // Object or other comparison\n    matches = JSON.stringify(actual) === JSON.stringify(expected);\n  }\n  \n  if (!matches) {\n    passed = false;\n    failures.push({\n      path,\n      expected: typeof expected === 'function' ? 'function check' : expected,\n      actual\n    });\n  }\n}\n\n// Check performance constraint if specified\nif (passed && test.max_duration_ms && duration > test.max_duration_ms) {\n  passed = false;\n  failures.push({\n    path: 'duration',\n    expected: `<= ${test.max_duration_ms}ms`,\n    actual: `${duration}ms`\n  });\n}\n\n// Build test result\nconst testResult = {\n  test_id: test.test_id,\n  test_name: test.test_name,\n  category: test.category,\n  operation: test.operation,\n  passed,\n  duration_ms: duration,\n  failures: failures.length > 0 ? failures : undefined,\n  actuals,\n  response_success: response.success\n};\n\nreturn [{ json: { testResult, test, testConfig: input.testConfig } }];"
+      },
+      "id": "evaluate-results",
+      "name": "Evaluate Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1320, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "check-more-tests",
+              "leftValue": "={{ $('Split Tests').context.noItemsLeft }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "more-tests",
+      "name": "More Tests?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1540, 300]
+    },
+    {
+      "parameters": {
+        "mode": "append",
+        "output": "empty",
+        "options": {}
+      },
+      "id": "collect-results",
+      "name": "Collect Results",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [1760, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Generate Test Summary\nconst results = $input.all().map(item => item.json.testResult);\n\nconst summary = {\n  total_tests: results.length,\n  passed: results.filter(r => r.passed).length,\n  failed: results.filter(r => !r.passed).length,\n  \n  // By category\n  by_category: {},\n  \n  // Duration\n  total_duration_ms: results.reduce((sum, r) => sum + r.duration_ms, 0),\n  avg_duration_ms: Math.round(results.reduce((sum, r) => sum + r.duration_ms, 0) / results.length),\n  \n  // Failed tests details\n  failed_tests: results.filter(r => !r.passed).map(r => ({\n    test_id: r.test_id,\n    test_name: r.test_name,\n    failures: r.failures\n  })),\n  \n  // All results\n  results: results\n};\n\n// Calculate by category\nconst categories = [...new Set(results.map(r => r.category))];\nfor (const cat of categories) {\n  const catResults = results.filter(r => r.category === cat);\n  summary.by_category[cat] = {\n    total: catResults.length,\n    passed: catResults.filter(r => r.passed).length,\n    failed: catResults.filter(r => !r.passed).length\n  };\n}\n\n// Generate text report\nlet report = '\\n=== ERROR_HANDLER Test Results ===\\n\\n';\n\nfor (const [cat, stats] of Object.entries(summary.by_category)) {\n  const status = stats.failed === 0 ? 'PASSED' : 'FAILED';\n  report += `${cat}: ${stats.passed}/${stats.total} ${status}\\n`;\n}\n\nreport += `\\n--- Summary ---\\n`;\nreport += `Total: ${summary.passed}/${summary.total} `;\nreport += summary.failed === 0 ? 'ALL PASSED' : `(${summary.failed} FAILED)`;\nreport += `\\nTotal Duration: ${summary.total_duration_ms}ms`;\nreport += `\\nAvg per test: ${summary.avg_duration_ms}ms\\n`;\n\nif (summary.failed > 0) {\n  report += `\\n--- Failed Tests ---\\n`;\n  for (const failed of summary.failed_tests) {\n    report += `\\n${failed.test_id}: ${failed.test_name}\\n`;\n    for (const f of failed.failures || []) {\n      report += `  - ${f.path}: expected ${JSON.stringify(f.expected)}, got ${JSON.stringify(f.actual)}\\n`;\n    }\n  }\n}\n\nreport += `\\n--- Test Run Complete ---\\n`;\n\nsummary.report = report;\n\nreturn [{ json: summary }];"
+      },
+      "id": "generate-summary",
+      "name": "Generate Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1980, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Output final results\nconst summary = $input.first().json;\n\nconsole.log(summary.report);\n\nreturn [{ json: summary }];"
+      },
+      "id": "output-results",
+      "name": "Output Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2200, 400]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Test Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test Configuration": {
+      "main": [
+        [
+          {
+            "node": "Generate Test Cases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Test Cases": {
+      "main": [
+        [
+          {
+            "node": "Split Tests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Tests": {
+      "main": [
+        [
+          {
+            "node": "Prepare Execution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Execution": {
+      "main": [
+        [
+          {
+            "node": "Call ERROR_HANDLER",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call ERROR_HANDLER": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Results": {
+      "main": [
+        [
+          {
+            "node": "More Tests?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "More Tests?": {
+      "main": [
+        [
+          {
+            "node": "Split Tests",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Results": {
+      "main": [
+        [
+          {
+            "node": "Generate Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Summary": {
+      "main": [
+        [
+          {
+            "node": "Output Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true
+  },
+  "staticData": null,
+  "tags": [],
+  "pinData": {},
+  "versionId": "2"
+}

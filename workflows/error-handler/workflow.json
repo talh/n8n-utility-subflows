@@ -1,0 +1,765 @@
+{
+  "name": "ERROR_HANDLER",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "trigger-node",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Start Timer - Capture execution start time\nconst startTime = Date.now();\nconst executionId = $execution.id || `exec_${Date.now()}`;\n\n// Pass through all input data with timing info\nconst input = $input.first().json;\n\nreturn [{\n  json: {\n    ...input,\n    _internal: {\n      startTime,\n      executionId\n    }\n  }\n}];"
+      },
+      "id": "start-timer",
+      "name": "Start Timer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate Input Parameters\nconst input = $input.first().json;\nconst _internal = input._internal;\n\n// Helper function to build error response\nfunction buildErrorResponse(errorCode, errorMessage, errorDetails) {\n  return {\n    success: false,\n    error: {\n      errorCode,\n      errorMessage,\n      errorDetails\n    },\n    metadata: {\n      executionId: _internal.executionId,\n      durationMs: Date.now() - _internal.startTime,\n      timestamp: new Date().toISOString(),\n      version: '2.0.0'\n    }\n  };\n}\n\n// Get operation (default to 'handle')\nconst operation = input.operation || 'handle';\n\n// Validate operation\nconst validOperations = ['handle', 'classify', 'recover'];\nif (!validOperations.includes(operation)) {\n  return [{\n    json: buildErrorResponse(\n      'DATA_VALIDATION_FAILED',\n      `Invalid operation: ${operation}. Must be one of: ${validOperations.join(', ')}`,\n      { parameter: 'operation', providedValue: operation, validValues: validOperations }\n    )\n  }];\n}\n\n// Common validations for handle and classify\nif (operation === 'handle' || operation === 'classify') {\n  // Validate error object\n  if (!input.error) {\n    return [{\n      json: buildErrorResponse(\n        'DATA_MISSING_REQUIRED',\n        'Missing required parameter: error',\n        { parameter: 'error', operation }\n      )\n    }];\n  }\n  \n  if (!input.error.message || typeof input.error.message !== 'string' || input.error.message.trim() === '') {\n    return [{\n      json: buildErrorResponse(\n        'DATA_MISSING_REQUIRED',\n        'Missing required parameter: error.message (must be non-empty string)',\n        { parameter: 'error.message', operation }\n      )\n    }];\n  }\n  \n  // Validate context object\n  if (!input.context) {\n    return [{\n      json: buildErrorResponse(\n        'DATA_MISSING_REQUIRED',\n        'Missing required parameter: context',\n        { parameter: 'context', operation }\n      )\n    }];\n  }\n  \n  if (!input.context.workflow_name || typeof input.context.workflow_name !== 'string') {\n    return [{\n      json: buildErrorResponse(\n        'DATA_MISSING_REQUIRED',\n        'Missing required parameter: context.workflow_name',\n        { parameter: 'context.workflow_name', operation }\n      )\n    }];\n  }\n  \n  if (!input.context.stage || typeof input.context.stage !== 'string') {\n    return [{\n      json: buildErrorResponse(\n        'DATA_MISSING_REQUIRED',\n        'Missing required parameter: context.stage',\n        { parameter: 'context.stage', operation }\n      )\n    }];\n  }\n  \n  // Validate optional parameters for handle\n  if (operation === 'handle') {\n    if (input.notify !== undefined && typeof input.notify !== 'boolean') {\n      return [{\n        json: buildErrorResponse(\n          'DATA_INVALID_TYPE',\n          'Parameter notify must be boolean',\n          { parameter: 'notify', expectedType: 'boolean', receivedType: typeof input.notify }\n        )\n      }];\n    }\n    \n    const validRecoveryPrefs = ['auto', 'retry', 'skip', 'abort'];\n    if (input.recovery_preference && !validRecoveryPrefs.includes(input.recovery_preference)) {\n      return [{\n        json: buildErrorResponse(\n          'DATA_VALIDATION_FAILED',\n          `Invalid recovery_preference: ${input.recovery_preference}`,\n          { parameter: 'recovery_preference', providedValue: input.recovery_preference, validValues: validRecoveryPrefs }\n        )\n      }];\n    }\n  }\n}\n\n// Validations for recover operation\nif (operation === 'recover') {\n  if (!input.error_id) {\n    return [{\n      json: buildErrorResponse(\n        'DATA_MISSING_REQUIRED',\n        'Missing required parameter: error_id',\n        { parameter: 'error_id', operation }\n      )\n    }];\n  }\n  \n  // Validate error_id format: ERR-YYYYMMDD-HHMMSS-{6chars}\n  const errorIdPattern = /^ERR-\\d{8}-\\d{6}-[a-z0-9]{6}$/;\n  if (!errorIdPattern.test(input.error_id)) {\n    return [{\n      json: buildErrorResponse(\n        'DATA_VALIDATION_FAILED',\n        'Invalid error_id format. Expected: ERR-YYYYMMDD-HHMMSS-{6chars}',\n        { parameter: 'error_id', providedValue: input.error_id, expectedFormat: 'ERR-YYYYMMDD-HHMMSS-{6chars}' }\n      )\n    }];\n  }\n  \n  const validRecoveryActions = ['retry', 'skip', 'abort', 'use_fallback'];\n  if (!input.recovery_action || !validRecoveryActions.includes(input.recovery_action)) {\n    return [{\n      json: buildErrorResponse(\n        'DATA_VALIDATION_FAILED',\n        `Invalid or missing recovery_action. Must be one of: ${validRecoveryActions.join(', ')}`,\n        { parameter: 'recovery_action', providedValue: input.recovery_action, validValues: validRecoveryActions }\n      )\n    }];\n  }\n}\n\n// Validation passed - pass through with operation\nreturn [{\n  json: {\n    ...input,\n    operation,\n    _internal\n  }\n}];"
+      },
+      "id": "validate-input",
+      "name": "Validate Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "check-success",
+              "leftValue": "={{ $json.success }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-validation-error",
+      "name": "Validation Error?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.operation }}",
+                    "rightValue": "handle",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "handle"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.operation }}",
+                    "rightValue": "classify",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "classify"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.operation }}",
+                    "rightValue": "recover",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "recover"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "operation-router",
+      "name": "Operation Router",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [880, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Generate Error ID and Classify Error\nconst input = $input.first().json;\nconst error = input.error;\nconst context = input.context;\nconst _internal = input._internal;\n\n// ============================================\n// ERROR ID GENERATION\n// ============================================\nfunction generateErrorId() {\n  const now = new Date();\n  \n  // Date part: YYYYMMDD\n  const year = now.getUTCFullYear();\n  const month = String(now.getUTCMonth() + 1).padStart(2, '0');\n  const day = String(now.getUTCDate()).padStart(2, '0');\n  const datePart = `${year}${month}${day}`;\n  \n  // Time part: HHMMSS\n  const hours = String(now.getUTCHours()).padStart(2, '0');\n  const minutes = String(now.getUTCMinutes()).padStart(2, '0');\n  const seconds = String(now.getUTCSeconds()).padStart(2, '0');\n  const timePart = `${hours}${minutes}${seconds}`;\n  \n  // UUID part: 6 random alphanumeric characters\n  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';\n  let uuid = '';\n  for (let i = 0; i < 6; i++) {\n    uuid += chars.charAt(Math.floor(Math.random() * chars.length));\n  }\n  \n  return `ERR-${datePart}-${timePart}-${uuid}`;\n}\n\n// ============================================\n// ERROR CLASSIFICATION\n// ============================================\nfunction classifyError(error) {\n  const code = error.code ? error.code.toLowerCase() : '';\n  const message = error.message ? error.message.toLowerCase() : '';\n  \n  // Priority 1: Check error code\n  if (code) {\n    // API errors by code\n    if (code.includes('rate_limit') || code === '429') {\n      return { type: 'API_ERROR', subtype: 'RATE_LIMIT', severity: 'warning', recoverable: true };\n    }\n    if (code.includes('auth') || code.includes('unauthorized') || code === '401') {\n      return { type: 'API_ERROR', subtype: 'AUTH_FAILED', severity: 'critical', recoverable: false };\n    }\n    if (code.includes('timeout')) {\n      return { type: 'API_ERROR', subtype: 'TIMEOUT', severity: 'warning', recoverable: true };\n    }\n    if (code === '500' || code === '502' || code === '503' || code.includes('server_error')) {\n      return { type: 'API_ERROR', subtype: 'SERVER_ERROR', severity: 'error', recoverable: true };\n    }\n    \n    // File errors by code\n    if (code.includes('not_found') || code === '404') {\n      return { type: 'FILE_ERROR', subtype: 'NOT_FOUND', severity: 'error', recoverable: false };\n    }\n    if (code.includes('permission') || code.includes('forbidden') || code === '403') {\n      return { type: 'FILE_ERROR', subtype: 'PERMISSION_DENIED', severity: 'error', recoverable: false };\n    }\n    if (code.includes('quota')) {\n      return { type: 'FILE_ERROR', subtype: 'QUOTA_EXCEEDED', severity: 'critical', recoverable: false };\n    }\n    \n    // Data errors by code\n    if (code.includes('validation')) {\n      return { type: 'DATA_ERROR', subtype: 'VALIDATION_FAILED', severity: 'error', recoverable: false };\n    }\n    if (code.includes('parse')) {\n      return { type: 'DATA_ERROR', subtype: 'PARSE_FAILED', severity: 'error', recoverable: true };\n    }\n    \n    // Config errors by code\n    if (code.includes('config') && code.includes('missing')) {\n      return { type: 'CONFIG_ERROR', subtype: 'MISSING_CONFIG', severity: 'critical', recoverable: false };\n    }\n    if (code.includes('config') && code.includes('invalid')) {\n      return { type: 'CONFIG_ERROR', subtype: 'INVALID_CONFIG', severity: 'error', recoverable: false };\n    }\n    \n    // Tracker errors by code\n    if (code.includes('tracker') && code.includes('update')) {\n      return { type: 'TRACKER_ERROR', subtype: 'UPDATE_FAILED', severity: 'warning', recoverable: true };\n    }\n    if (code.includes('tracker') && code.includes('not_found')) {\n      return { type: 'TRACKER_ERROR', subtype: 'ROW_NOT_FOUND', severity: 'error', recoverable: false };\n    }\n  }\n  \n  // Priority 2: Pattern match error message\n  \n  // API Errors\n  if (message.includes('429') || message.includes('rate limit') || message.includes('too many requests')) {\n    return { type: 'API_ERROR', subtype: 'RATE_LIMIT', severity: 'warning', recoverable: true };\n  }\n  if (message.includes('401') || message.includes('unauthorized') || message.includes('authentication failed') || message.includes('invalid api key')) {\n    return { type: 'API_ERROR', subtype: 'AUTH_FAILED', severity: 'critical', recoverable: false };\n  }\n  if (message.includes('timeout') || message.includes('timed out') || message.includes('request timeout')) {\n    return { type: 'API_ERROR', subtype: 'TIMEOUT', severity: 'warning', recoverable: true };\n  }\n  if (message.includes('500') || message.includes('502') || message.includes('503') || message.includes('server error') || message.includes('internal server')) {\n    return { type: 'API_ERROR', subtype: 'SERVER_ERROR', severity: 'error', recoverable: true };\n  }\n  \n  // File Errors\n  if (message.includes('not found') || message.includes('does not exist') || message.includes('no such file') || message.includes('404')) {\n    // Check if it's specifically a config file\n    if (message.includes('config')) {\n      return { type: 'CONFIG_ERROR', subtype: 'MISSING_CONFIG', severity: 'critical', recoverable: false };\n    }\n    // Check if it's tracker related\n    if (message.includes('tracker') || message.includes('row')) {\n      return { type: 'TRACKER_ERROR', subtype: 'ROW_NOT_FOUND', severity: 'error', recoverable: false };\n    }\n    return { type: 'FILE_ERROR', subtype: 'NOT_FOUND', severity: 'error', recoverable: false };\n  }\n  if (message.includes('permission denied') || message.includes('access denied') || message.includes('forbidden') || message.includes('403')) {\n    return { type: 'FILE_ERROR', subtype: 'PERMISSION_DENIED', severity: 'error', recoverable: false };\n  }\n  if (message.includes('quota exceeded') || message.includes('storage full') || message.includes('disk full') || message.includes('no space')) {\n    return { type: 'FILE_ERROR', subtype: 'QUOTA_EXCEEDED', severity: 'critical', recoverable: false };\n  }\n  \n  // Data Errors\n  if (message.includes('validation failed') || message.includes('invalid data') || message.includes('validation error')) {\n    return { type: 'DATA_ERROR', subtype: 'VALIDATION_FAILED', severity: 'error', recoverable: false };\n  }\n  if (message.includes('parse') || message.includes('json') || message.includes('syntax error') || message.includes('unexpected token')) {\n    return { type: 'DATA_ERROR', subtype: 'PARSE_FAILED', severity: 'error', recoverable: true };\n  }\n  \n  // Config Errors\n  if (message.includes('config') && (message.includes('missing') || message.includes('not found'))) {\n    return { type: 'CONFIG_ERROR', subtype: 'MISSING_CONFIG', severity: 'critical', recoverable: false };\n  }\n  if (message.includes('config') && (message.includes('invalid') || message.includes('malformed'))) {\n    return { type: 'CONFIG_ERROR', subtype: 'INVALID_CONFIG', severity: 'error', recoverable: false };\n  }\n  \n  // Tracker Errors\n  if (message.includes('tracker') && (message.includes('update failed') || message.includes('write failed'))) {\n    return { type: 'TRACKER_ERROR', subtype: 'UPDATE_FAILED', severity: 'warning', recoverable: true };\n  }\n  if (message.includes('tracker') && message.includes('not found')) {\n    return { type: 'TRACKER_ERROR', subtype: 'ROW_NOT_FOUND', severity: 'error', recoverable: false };\n  }\n  \n  // Default: Unknown\n  return { type: 'UNKNOWN', subtype: null, severity: 'error', recoverable: false };\n}\n\n// Generate error ID and classify\nconst errorId = generateErrorId();\nconst classification = classifyError(error);\n\nreturn [{\n  json: {\n    ...input,\n    errorId,\n    classification,\n    _internal\n  }\n}];"
+      },
+      "id": "generate-id-classify",
+      "name": "Generate ID & Classify",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Determine Recovery Action\nconst input = $input.first().json;\nconst classification = input.classification;\nconst recoveryPreference = input.recovery_preference || 'auto';\nconst _internal = input._internal;\n\n// ============================================\n// RECOVERY ACTION DETERMINATION\n// ============================================\nfunction determineRecoveryAction(classification, preference) {\n  // If user has preference (not auto), respect it\n  if (preference && preference !== 'auto') {\n    const actionMap = {\n      'retry': {\n        action: 'retry',\n        wait_seconds: 0,\n        max_attempts: 3,\n        fallback_action: 'abort',\n        reason: 'User override: retry requested'\n      },\n      'skip': {\n        action: 'skip',\n        reason: 'User override: skip requested'\n      },\n      'abort': {\n        action: 'abort',\n        reason: 'User override: abort requested'\n      }\n    };\n    return actionMap[preference] || { action: preference, reason: 'User override' };\n  }\n  \n  // Classification-based recovery\n  const { type, subtype, severity, recoverable } = classification;\n  \n  // API_ERROR / RATE_LIMIT\n  if (type === 'API_ERROR' && subtype === 'RATE_LIMIT') {\n    return {\n      action: 'retry_with_backoff',\n      wait_seconds: 60,\n      max_attempts: 3,\n      fallback_action: 'notify_and_skip',\n      reason: 'Rate limit typically clears after 60 seconds'\n    };\n  }\n  \n  // API_ERROR / TIMEOUT\n  if (type === 'API_ERROR' && subtype === 'TIMEOUT') {\n    return {\n      action: 'retry',\n      wait_seconds: 0,\n      max_attempts: 2,\n      fallback_action: 'notify_and_abort',\n      reason: 'Timeouts often transient, retry immediately'\n    };\n  }\n  \n  // API_ERROR / SERVER_ERROR\n  if (type === 'API_ERROR' && subtype === 'SERVER_ERROR') {\n    return {\n      action: 'retry_with_backoff',\n      wait_seconds: 5,\n      max_attempts: 3,\n      fallback_action: 'notify_and_abort',\n      reason: 'Server errors often temporary'\n    };\n  }\n  \n  // API_ERROR / AUTH_FAILED\n  if (type === 'API_ERROR' && subtype === 'AUTH_FAILED') {\n    return {\n      action: 'abort',\n      reason: 'Authentication failure requires credential fix'\n    };\n  }\n  \n  // FILE_ERROR / NOT_FOUND\n  if (type === 'FILE_ERROR' && subtype === 'NOT_FOUND') {\n    return {\n      action: 'abort',\n      reason: 'File does not exist, cannot proceed'\n    };\n  }\n  \n  // FILE_ERROR / PERMISSION_DENIED\n  if (type === 'FILE_ERROR' && subtype === 'PERMISSION_DENIED') {\n    return {\n      action: 'abort',\n      reason: 'No access permission, cannot proceed'\n    };\n  }\n  \n  // FILE_ERROR / QUOTA_EXCEEDED\n  if (type === 'FILE_ERROR' && subtype === 'QUOTA_EXCEEDED') {\n    return {\n      action: 'notify_and_abort',\n      reason: 'Storage quota exceeded, system-level issue'\n    };\n  }\n  \n  // DATA_ERROR / VALIDATION_FAILED\n  if (type === 'DATA_ERROR' && subtype === 'VALIDATION_FAILED') {\n    return {\n      action: 'skip',\n      reason: 'Data invalid, skip this item and continue'\n    };\n  }\n  \n  // DATA_ERROR / PARSE_FAILED\n  if (type === 'DATA_ERROR' && subtype === 'PARSE_FAILED') {\n    return {\n      action: 'retry',\n      wait_seconds: 0,\n      max_attempts: 1,\n      fallback_action: 'skip',\n      reason: 'Parse errors might succeed with cleaned input'\n    };\n  }\n  \n  // CONFIG_ERROR (all subtypes)\n  if (type === 'CONFIG_ERROR') {\n    return {\n      action: 'abort',\n      reason: 'Configuration error requires manual fix'\n    };\n  }\n  \n  // TRACKER_ERROR / UPDATE_FAILED\n  if (type === 'TRACKER_ERROR' && subtype === 'UPDATE_FAILED') {\n    return {\n      action: 'retry',\n      wait_seconds: 2,\n      max_attempts: 3,\n      fallback_action: 'skip',\n      reason: 'Tracker updates often succeed on retry'\n    };\n  }\n  \n  // TRACKER_ERROR / ROW_NOT_FOUND\n  if (type === 'TRACKER_ERROR' && subtype === 'ROW_NOT_FOUND') {\n    return {\n      action: 'skip',\n      reason: 'Row does not exist, skip this item'\n    };\n  }\n  \n  // UNKNOWN errors\n  if (type === 'UNKNOWN') {\n    return {\n      action: 'notify_and_abort',\n      reason: 'Unknown error type, safest to abort'\n    };\n  }\n  \n  // Default fallback based on recoverability\n  return {\n    action: recoverable ? 'retry' : 'abort',\n    wait_seconds: recoverable ? 2 : undefined,\n    max_attempts: recoverable ? 2 : undefined,\n    reason: 'Default action based on recoverability'\n  };\n}\n\nconst recoveryAction = determineRecoveryAction(classification, recoveryPreference);\n\nreturn [{\n  json: {\n    ...input,\n    recoveryAction,\n    _internal\n  }\n}];"
+      },
+      "id": "determine-recovery",
+      "name": "Determine Recovery",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1320, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Prepare Tracker Update Data and Recommended Steps\nconst input = $input.first().json;\nconst error = input.error;\nconst context = input.context;\nconst errorId = input.errorId;\nconst classification = input.classification;\nconst recoveryAction = input.recoveryAction;\nconst _internal = input._internal;\n\n// ============================================\n// TRACKER UPDATE DATA PREPARATION\n// ============================================\nfunction prepareTrackerUpdateData(error, errorId, classification, context) {\n  // Only prepare if topic_id is provided\n  if (!context.topic_id) {\n    return {\n      should_update: false,\n      reason: 'No topic_id provided in context'\n    };\n  }\n  \n  // Truncate error message to fit tracker field (max 500 chars)\n  let errorMessage = error.message;\n  if (errorMessage.length > 500) {\n    errorMessage = errorMessage.substring(0, 497) + '...';\n  }\n  \n  return {\n    suggested_status: 'Error',\n    error_message: errorMessage,\n    error_id: errorId,\n    should_update: true,\n    timestamp: new Date().toISOString(),\n    last_error_type: classification.type,\n    last_error_subtype: classification.subtype\n  };\n}\n\n// ============================================\n// RECOMMENDED STEPS GENERATION\n// ============================================\nfunction generateRecommendedSteps(classification, recoveryAction, errorId) {\n  const steps = [];\n  const { type, subtype } = classification;\n  \n  // Type-specific recommendations\n  if (type === 'API_ERROR' && subtype === 'RATE_LIMIT') {\n    steps.push('Wait 60 seconds before retry');\n    steps.push('If persistent after 3 attempts, check API status at status.anthropic.com');\n    steps.push('Consider switching to alternative model if rate limits continue');\n    steps.push('Review API usage patterns to stay within limits');\n  }\n  else if (type === 'API_ERROR' && subtype === 'AUTH_FAILED') {\n    steps.push('Verify API credentials are correct and not expired');\n    steps.push('Check if API key has necessary permissions');\n    steps.push('Regenerate API key if needed');\n    steps.push('Update credentials in n8n environment variables');\n  }\n  else if (type === 'API_ERROR' && subtype === 'TIMEOUT') {\n    steps.push('Retry immediately (timeouts are often transient)');\n    steps.push('If persistent, check network connectivity');\n    steps.push('Consider increasing timeout settings if consistently too short');\n    steps.push('Check if API service is experiencing issues');\n  }\n  else if (type === 'API_ERROR' && subtype === 'SERVER_ERROR') {\n    steps.push('Wait 5-10 seconds before retry');\n    steps.push('Check service status page for known issues');\n    steps.push('If persistent, contact API support');\n  }\n  else if (type === 'FILE_ERROR' && subtype === 'NOT_FOUND') {\n    steps.push('Verify file path and name are correct');\n    steps.push('Check if file was moved or deleted');\n    steps.push('Confirm file ID is correct if using Drive file IDs');\n    steps.push('Check if file is in correct folder');\n  }\n  else if (type === 'FILE_ERROR' && subtype === 'PERMISSION_DENIED') {\n    steps.push('Check file sharing permissions');\n    steps.push('Ensure service account has access to the file');\n    steps.push('Verify file is not restricted by organization policy');\n    steps.push('Try accessing file manually to confirm permissions');\n  }\n  else if (type === 'FILE_ERROR' && subtype === 'QUOTA_EXCEEDED') {\n    steps.push('Free up storage space in Google Drive');\n    steps.push('Delete unnecessary files or move to archive');\n    steps.push('Upgrade storage plan if consistently hitting limits');\n    steps.push('This is a system-level issue affecting all workflows');\n  }\n  else if (type === 'DATA_ERROR' && subtype === 'VALIDATION_FAILED') {\n    steps.push('Review input data for correctness');\n    steps.push('Check data against validation schema');\n    steps.push('Skip this item and continue with valid data');\n    steps.push('Log validation errors for later review');\n  }\n  else if (type === 'DATA_ERROR' && subtype === 'PARSE_FAILED') {\n    steps.push('Check if data format matches expected format (JSON, YAML, etc.)');\n    steps.push('Look for syntax errors in data');\n    steps.push('Try cleaning/sanitizing input before parsing');\n    steps.push('Consider using more lenient parser if available');\n  }\n  else if (type === 'CONFIG_ERROR' && subtype === 'MISSING_CONFIG') {\n    steps.push('Check if configuration file exists at expected location');\n    steps.push('Verify file name matches what code expects');\n    steps.push('Check configuration registry if using CONFIG_LOADER');\n    steps.push('Create missing configuration file with required settings');\n  }\n  else if (type === 'CONFIG_ERROR' && subtype === 'INVALID_CONFIG') {\n    steps.push('Validate configuration file syntax (JSON, YAML)');\n    steps.push('Check for missing required fields');\n    steps.push('Verify field types match expected types');\n    steps.push('Compare against example configuration');\n  }\n  else if (type === 'TRACKER_ERROR' && subtype === 'UPDATE_FAILED') {\n    steps.push('Retry tracker update (often succeeds on second attempt)');\n    steps.push('Check if Master Tracker is accessible');\n    steps.push('Verify sheet name and column names are correct');\n    steps.push('Check for schema changes in tracker');\n  }\n  else if (type === 'TRACKER_ERROR' && subtype === 'ROW_NOT_FOUND') {\n    steps.push('Verify Entry_ID is correct');\n    steps.push('Check if row was deleted');\n    steps.push('Skip this item and continue processing');\n    steps.push('Log missing items for review');\n  }\n  else if (type === 'UNKNOWN') {\n    steps.push('Review error message and stack trace carefully');\n    steps.push('Check recent code or configuration changes');\n    steps.push('Search error message in documentation or online');\n    steps.push('Contact development team if error persists');\n  }\n  \n  // Add recovery action specific step\n  if (recoveryAction.action === 'retry' || recoveryAction.action === 'retry_with_backoff') {\n    if (recoveryAction.wait_seconds > 0) {\n      steps.push(`Automatic retry will occur after ${recoveryAction.wait_seconds} seconds`);\n    } else {\n      steps.push('Automatic retry will occur immediately');\n    }\n  }\n  \n  // Generic reference steps\n  steps.push(`Error ID for reference: ${errorId}`);\n  \n  return steps;\n}\n\nconst trackerUpdateData = prepareTrackerUpdateData(error, errorId, classification, context);\nconst recommendedSteps = generateRecommendedSteps(classification, recoveryAction, errorId);\n\nreturn [{\n  json: {\n    ...input,\n    trackerUpdateData,\n    recommendedSteps,\n    _internal\n  }\n}];"
+      },
+      "id": "prepare-tracker-steps",
+      "name": "Prepare Tracker & Steps",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1540, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "check-notify",
+              "leftValue": "={{ $json.notify ?? true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-notify",
+      "name": "Should Notify?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1760, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Check Notification Throttle (File-Based)\nconst input = $input.first().json;\nconst classification = input.classification;\nconst context = input.context;\nconst _internal = input._internal;\n\n// Critical errors always get notified\nif (classification.severity === 'critical') {\n  return [{\n    json: {\n      ...input,\n      shouldNotify: true,\n      throttleReason: null,\n      _internal\n    }\n  }];\n}\n\n// For non-critical, we'll check throttle in the next step\n// Pass through - actual throttle check happens with file read\nreturn [{\n  json: {\n    ...input,\n    shouldNotify: true, // Will be verified after throttle file read\n    throttleCheck: {\n      cacheKey: `${classification.type}_${context.topic_id || 'no_topic'}`,\n      currentTime: Date.now()\n    },\n    _internal\n  }\n}];"
+      },
+      "id": "check-throttle-prep",
+      "name": "Check Throttle Prep",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1980, 100]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "read-throttle-file",
+      "name": "Read Throttle File",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [2200, 100],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Process Throttle Check and Decide\nconst input = $input.first().json;\nconst classification = input.classification;\nconst throttleCheck = input.throttleCheck;\nconst _internal = input._internal;\n\n// Initialize throttle state\nlet throttleState = {\n  lastUpdated: new Date().toISOString(),\n  recentNotifications: {},\n  hourlyCount: {\n    hour: new Date().toISOString().substring(0, 13),\n    count: 0\n  }\n};\n\n// Try to parse existing throttle data if available\ntry {\n  if (input.data) {\n    const parsed = typeof input.data === 'string' ? JSON.parse(input.data) : input.data;\n    if (parsed.recentNotifications) {\n      throttleState = parsed;\n    }\n  }\n} catch (e) {\n  // Use default state if parse fails\n}\n\nconst now = throttleCheck.currentTime;\nconst currentHour = new Date().toISOString().substring(0, 13);\n\n// Reset hourly count if new hour\nif (throttleState.hourlyCount.hour !== currentHour) {\n  throttleState.hourlyCount = { hour: currentHour, count: 0 };\n}\n\n// Check throttle conditions\nlet shouldNotify = true;\nlet throttleReason = null;\n\n// Check same error type + topic limit (15 min)\nconst lastSent = throttleState.recentNotifications[throttleCheck.cacheKey];\nif (lastSent && (now - lastSent) < 15 * 60 * 1000) {\n  shouldNotify = false;\n  throttleReason = `Same error type sent ${Math.round((now - lastSent) / 60000)} minutes ago (limit: 15 min)`;\n}\n\n// Check hourly limit (20/hour)\nif (shouldNotify && throttleState.hourlyCount.count >= 20) {\n  shouldNotify = false;\n  throttleReason = `Hourly limit reached (${throttleState.hourlyCount.count}/20)`;\n}\n\n// Update throttle state if we're going to notify\nif (shouldNotify) {\n  throttleState.recentNotifications[throttleCheck.cacheKey] = now;\n  throttleState.hourlyCount.count++;\n  throttleState.lastUpdated = new Date().toISOString();\n  \n  // Clean up old entries (older than 1 hour)\n  const oneHourAgo = now - (60 * 60 * 1000);\n  for (const key in throttleState.recentNotifications) {\n    if (throttleState.recentNotifications[key] < oneHourAgo) {\n      delete throttleState.recentNotifications[key];\n    }\n  }\n}\n\nreturn [{\n  json: {\n    ...input,\n    shouldNotify,\n    throttleReason,\n    throttleState,\n    _internal\n  }\n}];"
+      },
+      "id": "process-throttle",
+      "name": "Process Throttle",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2420, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "check-should-notify",
+              "leftValue": "={{ $json.shouldNotify }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "should-send-email",
+      "name": "Send Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [2640, 100]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Format Email for Notification\nconst input = $input.first().json;\nconst errorId = input.errorId;\nconst classification = input.classification;\nconst error = input.error;\nconst context = input.context;\nconst recoveryAction = input.recoveryAction;\nconst recommendedSteps = input.recommendedSteps;\nconst _internal = input._internal;\n\n// Build email subject\nconst subject = `[Content Pipeline] ERROR: ${classification.type}/${classification.subtype || 'UNKNOWN'} - ${context.stage}`;\n\n// Build email body\nconst body = `ERROR NOTIFICATION\n==================\n\nError ID: ${errorId}\nType: ${classification.type}${classification.subtype ? ' - ' + classification.subtype : ''}\nSeverity: ${classification.severity.toUpperCase()}\nRecoverable: ${classification.recoverable ? 'Yes' : 'No'}\n\nCONTEXT\n-------\nWorkflow: ${context.workflow_name}\nStage: ${context.stage}\nTopic ID: ${context.topic_id || 'N/A'}\nSeries: ${context.series || 'N/A'}\nNode: ${context.node_name || 'Unknown'}\n\nERROR DETAILS\n-------------\n${error.message}\n\n${error.stack ? 'Stack Trace (first 5 lines):\\n' + error.stack.split('\\n').slice(0, 5).join('\\n') : ''}\n\nRECOVERY ACTION\n---------------\nAction: ${recoveryAction.action}\n${recoveryAction.wait_seconds !== undefined ? 'Wait Time: ' + recoveryAction.wait_seconds + ' seconds\\n' : ''}${recoveryAction.max_attempts !== undefined ? 'Max Attempts: ' + recoveryAction.max_attempts + '\\n' : ''}${recoveryAction.fallback_action ? 'Fallback: ' + recoveryAction.fallback_action + '\\n' : ''}Reason: ${recoveryAction.reason}\n\nRECOMMENDED STEPS\n-----------------\n${recommendedSteps.map((step, i) => (i + 1) + '. ' + step).join('\\n')}\n\nTimestamp: ${new Date().toISOString()}\n\n---\nThis is an automated error notification from the Content Pipeline system.`;\n\nreturn [{\n  json: {\n    ...input,\n    emailSubject: subject,\n    emailBody: body,\n    emailTo: 'tal.horowitz@yourmovetp.com',\n    _internal\n  }\n}];"
+      },
+      "id": "format-email",
+      "name": "Format Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2860, 0]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.emailTo }}",
+        "subject": "={{ $json.emailSubject }}",
+        "message": "={{ $json.emailBody }}",
+        "options": {}
+      },
+      "id": "send-email",
+      "name": "Send Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [3080, 0],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Handle Email Result\nconst input = $input.first().json;\nconst _internal = input._internal;\n\n// Check if email was sent successfully\nlet emailSent = true;\nlet emailError = null;\n\n// If there was an error, the Gmail node would have set error info\nif (input.error || (input.json && input.json.error)) {\n  emailSent = false;\n  emailError = input.error?.message || input.json?.error?.message || 'Unknown email error';\n}\n\nreturn [{\n  json: {\n    error: input.error,\n    context: input.context,\n    errorId: input.errorId,\n    classification: input.classification,\n    recoveryAction: input.recoveryAction,\n    trackerUpdateData: input.trackerUpdateData,\n    recommendedSteps: input.recommendedSteps,\n    throttleState: input.throttleState,\n    emailSent,\n    emailError,\n    notificationAttempted: true,\n    _internal\n  }\n}];"
+      },
+      "id": "handle-email-result",
+      "name": "Handle Email Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3300, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Skip Email - Mark as not sent\nconst input = $input.first().json;\nconst _internal = input._internal;\n\nreturn [{\n  json: {\n    error: input.error,\n    context: input.context,\n    errorId: input.errorId,\n    classification: input.classification,\n    recoveryAction: input.recoveryAction,\n    trackerUpdateData: input.trackerUpdateData,\n    recommendedSteps: input.recommendedSteps,\n    throttleState: input.throttleState,\n    emailSent: false,\n    emailError: null,\n    notificationAttempted: false,\n    throttleReason: input.throttleReason,\n    _internal\n  }\n}];"
+      },
+      "id": "skip-email-throttled",
+      "name": "Skip Email (Throttled)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2860, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Skip Notification Path - notify was false\nconst input = $input.first().json;\nconst _internal = input._internal;\n\nreturn [{\n  json: {\n    error: input.error,\n    context: input.context,\n    errorId: input.errorId,\n    classification: input.classification,\n    recoveryAction: input.recoveryAction,\n    trackerUpdateData: input.trackerUpdateData,\n    recommendedSteps: input.recommendedSteps,\n    throttleState: null,\n    emailSent: false,\n    emailError: null,\n    notificationAttempted: false,\n    throttleReason: 'Notifications disabled (notify=false)',\n    _internal\n  }\n}];"
+      },
+      "id": "skip-notification",
+      "name": "Skip Notification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1980, 300]
+    },
+    {
+      "parameters": {
+        "mode": "chooseBranch",
+        "output": "empty"
+      },
+      "id": "merge-notification",
+      "name": "Merge Notification",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [3520, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build Log Entry\nconst input = $input.first().json;\nconst _internal = input._internal;\n\n// Get today's date for log file\nconst today = new Date().toISOString().split('T')[0];\nconst logFileName = `${today}_errors.jsonl`;\n\n// Build log entry\nconst logEntry = {\n  error_id: input.errorId,\n  timestamp: new Date().toISOString(),\n  classification: input.classification,\n  error: {\n    message: input.error.message,\n    code: input.error.code || null,\n    stack: input.error.stack || null\n  },\n  context: input.context,\n  recovery_action: input.recoveryAction,\n  notification_sent: input.emailSent,\n  notification_email: input.emailSent ? 'tal.horowitz@yourmovetp.com' : null,\n  notification_throttled: input.throttleReason || null\n};\n\n// Convert to JSONL (single line JSON)\nconst logLine = JSON.stringify(logEntry);\n\nreturn [{\n  json: {\n    ...input,\n    logFileName,\n    logLine,\n    logEntry,\n    _internal\n  }\n}];"
+      },
+      "id": "build-log-entry",
+      "name": "Build Log Entry",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3740, 200]
+    },
+    {
+      "parameters": {
+        "operation": "upload",
+        "folderId": {
+          "__rl": true,
+          "value": "",
+          "mode": "id"
+        },
+        "name": "={{ $json.logFileName }}",
+        "options": {
+          "updateContent": true
+        }
+      },
+      "id": "write-log-file",
+      "name": "Write Log File",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [3960, 200],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Handle Log Write Result and Build Final Response\nconst input = $input.first().json;\nconst _internal = input._internal;\n\n// Check if log was written successfully\nlet logWritten = true;\nlet logError = null;\nlet logFile = `/Analytics/Debug-Logs/error_logs/${input.logFileName}`;\n\nif (input.error && !input.errorId) {\n  // This means the Drive node failed\n  logWritten = false;\n  logError = input.error?.message || 'Unknown log write error';\n  logFile = null;\n}\n\n// Build notifications_sent array\nconst notificationsSent = [];\nif (input.emailSent) {\n  notificationsSent.push('email');\n}\n\n// Build final success response\nconst response = {\n  success: true,\n  data: {\n    error_id: input.errorId,\n    classification: input.classification,\n    recovery_action: input.recoveryAction,\n    notifications_sent: notificationsSent,\n    log_file: logFile,\n    recommended_steps: input.recommendedSteps,\n    tracker_update_data: input.trackerUpdateData\n  },\n  metadata: {\n    executionId: _internal.executionId,\n    durationMs: Date.now() - _internal.startTime,\n    timestamp: new Date().toISOString(),\n    version: '2.0.0'\n  }\n};\n\n// Add internal status for debugging (not in spec but helpful)\nif (!logWritten || input.emailError) {\n  response.data._internal_status = {\n    log_written: logWritten,\n    log_error: logError,\n    email_error: input.emailError,\n    throttle_reason: input.throttleReason\n  };\n}\n\nreturn [{ json: response }];"
+      },
+      "id": "build-final-response",
+      "name": "Build Final Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [4180, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Classify Operation - Lightweight Path\nconst input = $input.first().json;\nconst error = input.error;\nconst _internal = input._internal;\n\n// ============================================\n// ERROR CLASSIFICATION (same as handle)\n// ============================================\nfunction classifyError(error) {\n  const code = error.code ? error.code.toLowerCase() : '';\n  const message = error.message ? error.message.toLowerCase() : '';\n  \n  // Priority 1: Check error code\n  if (code) {\n    if (code.includes('rate_limit') || code === '429') {\n      return { type: 'API_ERROR', subtype: 'RATE_LIMIT', severity: 'warning', recoverable: true };\n    }\n    if (code.includes('auth') || code.includes('unauthorized') || code === '401') {\n      return { type: 'API_ERROR', subtype: 'AUTH_FAILED', severity: 'critical', recoverable: false };\n    }\n    if (code.includes('timeout')) {\n      return { type: 'API_ERROR', subtype: 'TIMEOUT', severity: 'warning', recoverable: true };\n    }\n    if (code === '500' || code === '502' || code === '503' || code.includes('server_error')) {\n      return { type: 'API_ERROR', subtype: 'SERVER_ERROR', severity: 'error', recoverable: true };\n    }\n    if (code.includes('not_found') || code === '404') {\n      return { type: 'FILE_ERROR', subtype: 'NOT_FOUND', severity: 'error', recoverable: false };\n    }\n    if (code.includes('permission') || code.includes('forbidden') || code === '403') {\n      return { type: 'FILE_ERROR', subtype: 'PERMISSION_DENIED', severity: 'error', recoverable: false };\n    }\n    if (code.includes('quota')) {\n      return { type: 'FILE_ERROR', subtype: 'QUOTA_EXCEEDED', severity: 'critical', recoverable: false };\n    }\n    if (code.includes('validation')) {\n      return { type: 'DATA_ERROR', subtype: 'VALIDATION_FAILED', severity: 'error', recoverable: false };\n    }\n    if (code.includes('parse')) {\n      return { type: 'DATA_ERROR', subtype: 'PARSE_FAILED', severity: 'error', recoverable: true };\n    }\n    if (code.includes('config') && code.includes('missing')) {\n      return { type: 'CONFIG_ERROR', subtype: 'MISSING_CONFIG', severity: 'critical', recoverable: false };\n    }\n    if (code.includes('config') && code.includes('invalid')) {\n      return { type: 'CONFIG_ERROR', subtype: 'INVALID_CONFIG', severity: 'error', recoverable: false };\n    }\n    if (code.includes('tracker') && code.includes('update')) {\n      return { type: 'TRACKER_ERROR', subtype: 'UPDATE_FAILED', severity: 'warning', recoverable: true };\n    }\n    if (code.includes('tracker') && code.includes('not_found')) {\n      return { type: 'TRACKER_ERROR', subtype: 'ROW_NOT_FOUND', severity: 'error', recoverable: false };\n    }\n  }\n  \n  // Priority 2: Pattern match error message\n  if (message.includes('429') || message.includes('rate limit') || message.includes('too many requests')) {\n    return { type: 'API_ERROR', subtype: 'RATE_LIMIT', severity: 'warning', recoverable: true };\n  }\n  if (message.includes('401') || message.includes('unauthorized') || message.includes('authentication failed') || message.includes('invalid api key')) {\n    return { type: 'API_ERROR', subtype: 'AUTH_FAILED', severity: 'critical', recoverable: false };\n  }\n  if (message.includes('timeout') || message.includes('timed out') || message.includes('request timeout')) {\n    return { type: 'API_ERROR', subtype: 'TIMEOUT', severity: 'warning', recoverable: true };\n  }\n  if (message.includes('500') || message.includes('502') || message.includes('503') || message.includes('server error') || message.includes('internal server')) {\n    return { type: 'API_ERROR', subtype: 'SERVER_ERROR', severity: 'error', recoverable: true };\n  }\n  if (message.includes('not found') || message.includes('does not exist') || message.includes('no such file') || message.includes('404')) {\n    if (message.includes('config')) {\n      return { type: 'CONFIG_ERROR', subtype: 'MISSING_CONFIG', severity: 'critical', recoverable: false };\n    }\n    if (message.includes('tracker') || message.includes('row')) {\n      return { type: 'TRACKER_ERROR', subtype: 'ROW_NOT_FOUND', severity: 'error', recoverable: false };\n    }\n    return { type: 'FILE_ERROR', subtype: 'NOT_FOUND', severity: 'error', recoverable: false };\n  }\n  if (message.includes('permission denied') || message.includes('access denied') || message.includes('forbidden') || message.includes('403')) {\n    return { type: 'FILE_ERROR', subtype: 'PERMISSION_DENIED', severity: 'error', recoverable: false };\n  }\n  if (message.includes('quota exceeded') || message.includes('storage full') || message.includes('disk full') || message.includes('no space')) {\n    return { type: 'FILE_ERROR', subtype: 'QUOTA_EXCEEDED', severity: 'critical', recoverable: false };\n  }\n  if (message.includes('validation failed') || message.includes('invalid data') || message.includes('validation error')) {\n    return { type: 'DATA_ERROR', subtype: 'VALIDATION_FAILED', severity: 'error', recoverable: false };\n  }\n  if (message.includes('parse') || message.includes('json') || message.includes('syntax error') || message.includes('unexpected token')) {\n    return { type: 'DATA_ERROR', subtype: 'PARSE_FAILED', severity: 'error', recoverable: true };\n  }\n  if (message.includes('config') && (message.includes('missing') || message.includes('not found'))) {\n    return { type: 'CONFIG_ERROR', subtype: 'MISSING_CONFIG', severity: 'critical', recoverable: false };\n  }\n  if (message.includes('config') && (message.includes('invalid') || message.includes('malformed'))) {\n    return { type: 'CONFIG_ERROR', subtype: 'INVALID_CONFIG', severity: 'error', recoverable: false };\n  }\n  if (message.includes('tracker') && (message.includes('update failed') || message.includes('write failed'))) {\n    return { type: 'TRACKER_ERROR', subtype: 'UPDATE_FAILED', severity: 'warning', recoverable: true };\n  }\n  if (message.includes('tracker') && message.includes('not found')) {\n    return { type: 'TRACKER_ERROR', subtype: 'ROW_NOT_FOUND', severity: 'error', recoverable: false };\n  }\n  \n  return { type: 'UNKNOWN', subtype: null, severity: 'error', recoverable: false };\n}\n\n// Determine suggested recovery\nfunction getSuggestedRecovery(classification) {\n  const { type, subtype, recoverable } = classification;\n  \n  if (type === 'API_ERROR' && subtype === 'RATE_LIMIT') return 'retry_with_backoff';\n  if (type === 'API_ERROR' && subtype === 'TIMEOUT') return 'retry';\n  if (type === 'API_ERROR' && subtype === 'SERVER_ERROR') return 'retry_with_backoff';\n  if (type === 'API_ERROR' && subtype === 'AUTH_FAILED') return 'abort';\n  if (type === 'FILE_ERROR') return 'abort';\n  if (type === 'DATA_ERROR' && subtype === 'VALIDATION_FAILED') return 'skip';\n  if (type === 'DATA_ERROR' && subtype === 'PARSE_FAILED') return 'retry';\n  if (type === 'CONFIG_ERROR') return 'abort';\n  if (type === 'TRACKER_ERROR' && subtype === 'UPDATE_FAILED') return 'retry';\n  if (type === 'TRACKER_ERROR' && subtype === 'ROW_NOT_FOUND') return 'skip';\n  if (type === 'UNKNOWN') return 'abort';\n  \n  return recoverable ? 'retry' : 'abort';\n}\n\nconst classification = classifyError(error);\nconst suggestedRecovery = getSuggestedRecovery(classification);\n\n// Build classify response (no side effects)\nconst response = {\n  success: true,\n  data: {\n    classification,\n    suggested_recovery: suggestedRecovery\n  },\n  metadata: {\n    executionId: _internal.executionId,\n    durationMs: Date.now() - _internal.startTime,\n    timestamp: new Date().toISOString(),\n    version: '2.0.0'\n  }\n};\n\nreturn [{ json: response }];"
+      },
+      "id": "classify-operation",
+      "name": "Classify Operation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Recover Operation - Return Recovery Guidance\nconst input = $input.first().json;\nconst errorId = input.error_id;\nconst recoveryAction = input.recovery_action;\nconst retryContext = input.retry_context || {};\nconst _internal = input._internal;\n\n// Extract date from error_id to find log file\n// Format: ERR-YYYYMMDD-HHMMSS-{6chars}\nconst datePart = errorId.substring(4, 12);\nconst year = datePart.substring(0, 4);\nconst month = datePart.substring(4, 6);\nconst day = datePart.substring(6, 8);\nconst logDate = `${year}-${month}-${day}`;\n\n// Build recovery guidance based on action\nlet recoveryGuidance = {\n  action: recoveryAction,\n  error_id: errorId,\n  log_date: logDate\n};\n\nswitch (recoveryAction) {\n  case 'retry':\n    recoveryGuidance = {\n      ...recoveryGuidance,\n      recommended_wait_seconds: 0,\n      retry_parameters: retryContext,\n      instructions: 'Retry the operation immediately with the provided parameters'\n    };\n    break;\n    \n  case 'skip':\n    recoveryGuidance = {\n      ...recoveryGuidance,\n      instructions: 'Skip this item and continue processing the next item',\n      mark_as: 'skipped'\n    };\n    break;\n    \n  case 'abort':\n    recoveryGuidance = {\n      ...recoveryGuidance,\n      instructions: 'Stop workflow execution and report failure',\n      mark_as: 'failed'\n    };\n    break;\n    \n  case 'use_fallback':\n    recoveryGuidance = {\n      ...recoveryGuidance,\n      instructions: 'Switch to fallback method or data source',\n      fallback_parameters: retryContext,\n      mark_as: 'fallback_used'\n    };\n    break;\n}\n\n// Build response\nconst response = {\n  success: true,\n  data: {\n    error_id: errorId,\n    recovery_action: recoveryAction,\n    recovery_guidance: recoveryGuidance\n  },\n  metadata: {\n    executionId: _internal.executionId,\n    durationMs: Date.now() - _internal.startTime,\n    timestamp: new Date().toISOString(),\n    version: '2.0.0'\n  }\n};\n\nreturn [{ json: response }];"
+      },
+      "id": "recover-operation",
+      "name": "Recover Operation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, 600]
+    },
+    {
+      "parameters": {
+        "mode": "chooseBranch",
+        "output": "empty"
+      },
+      "id": "merge-final",
+      "name": "Merge Final",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [4400, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Return final response\nreturn $input.all();"
+      },
+      "id": "return-response",
+      "name": "Return Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [4620, 400]
+    },
+    {
+      "parameters": {
+        "operation": "upload",
+        "folderId": {
+          "__rl": true,
+          "value": "",
+          "mode": "id"
+        },
+        "name": "_notification_throttle.json",
+        "options": {
+          "updateContent": true
+        }
+      },
+      "id": "write-throttle-file",
+      "name": "Write Throttle File",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [3300, 200],
+      "continueOnFail": true
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Start Timer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Timer": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
+      "main": [
+        [
+          {
+            "node": "Validation Error?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validation Error?": {
+      "main": [
+        [
+          {
+            "node": "Merge Final",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Operation Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Operation Router": {
+      "main": [
+        [
+          {
+            "node": "Generate ID & Classify",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Classify Operation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Recover Operation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate ID & Classify": {
+      "main": [
+        [
+          {
+            "node": "Determine Recovery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Determine Recovery": {
+      "main": [
+        [
+          {
+            "node": "Prepare Tracker & Steps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Tracker & Steps": {
+      "main": [
+        [
+          {
+            "node": "Should Notify?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should Notify?": {
+      "main": [
+        [
+          {
+            "node": "Check Throttle Prep",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Throttle Prep": {
+      "main": [
+        [
+          {
+            "node": "Read Throttle File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Throttle File": {
+      "main": [
+        [
+          {
+            "node": "Process Throttle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Throttle": {
+      "main": [
+        [
+          {
+            "node": "Send Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email?": {
+      "main": [
+        [
+          {
+            "node": "Format Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip Email (Throttled)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Email": {
+      "main": [
+        [
+          {
+            "node": "Send Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email": {
+      "main": [
+        [
+          {
+            "node": "Handle Email Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handle Email Result": {
+      "main": [
+        [
+          {
+            "node": "Write Throttle File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip Email (Throttled)": {
+      "main": [
+        [
+          {
+            "node": "Merge Notification",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Skip Notification": {
+      "main": [
+        [
+          {
+            "node": "Merge Notification",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Write Throttle File": {
+      "main": [
+        [
+          {
+            "node": "Merge Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Notification": {
+      "main": [
+        [
+          {
+            "node": "Build Log Entry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Log Entry": {
+      "main": [
+        [
+          {
+            "node": "Write Log File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Log File": {
+      "main": [
+        [
+          {
+            "node": "Build Final Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Final Response": {
+      "main": [
+        [
+          {
+            "node": "Merge Final",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Classify Operation": {
+      "main": [
+        [
+          {
+            "node": "Merge Final",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Recover Operation": {
+      "main": [
+        [
+          {
+            "node": "Merge Final",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Merge Final": {
+      "main": [
+        [
+          {
+            "node": "Return Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true
+  },
+  "staticData": null,
+  "tags": [],
+  "pinData": {},
+  "versionId": "1"
+}
